@@ -60,6 +60,39 @@ const snap = parseTasksSnapshot({
 });
 
 describe("buildTaskView", () => {
+  it("merges dated releases of one model into a single row", () => {
+    const dated = parseTasksSnapshot({
+      meta: { as_of: "2026-12-06", window_days: 7 },
+      macro_categories: [],
+      classifications: [
+        {
+          tag: "code:impl",
+          display_name: "Code Generation",
+          macro_category: "code",
+          usage_share: 1,
+          token_share: 1,
+          models: [
+            {
+              id: "deepseek/deepseek-v4.1-flash-20261017",
+              tag_usage_share: 0.3,
+              tag_token_share: 0.3,
+            },
+            {
+              id: "deepseek/deepseek-v4.1-flash-20260910",
+              tag_usage_share: 0.1,
+              tag_token_share: 0.1,
+            },
+            { id: "openai/gpt-x", tag_usage_share: 0.35, tag_token_share: 0.35 },
+          ],
+        },
+      ],
+    });
+    const models = buildTaskView(dated, "tokens", new Map())[0]?.tasks[0]?.models ?? [];
+    expect(models).toHaveLength(2);
+    expect(models[0]?.companyId).toBe("deepseek");
+    expect(models[0]?.share).toBeCloseTo(0.4);
+  });
+
   it("groups by macro category and orders models by the chosen metric", () => {
     const view = buildTaskView(snap, "tokens", new Map());
     expect(view.map((g) => g.key)).toEqual(["code", "brand_new"]);

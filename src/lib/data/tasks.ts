@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { describeModel, type ModelInfo } from "./normalize";
+import { describeModel } from "./normalize";
 import type { FetchLike } from "./openrouter";
 import type { ModelRecord } from "./schemas";
 
@@ -117,9 +117,22 @@ export function buildTaskView(
   catalogue: Map<string, ModelRecord>,
 ): MacroRow[] {
   const labels = new Map(snapshot.macro_categories.map((m) => [m.key, m.label]));
-  const describe = (id: string): Pick<ModelInfo, "name" | "companyId" | "company"> => {
+  const describe = (id: string) => {
     const info = describeModel(id, catalogue, true);
-    return { name: info.name, companyId: info.companyId, company: info.company };
+    return { key: info.key, name: info.name, companyId: info.companyId, company: info.company };
+  };
+  /** Dated releases of one model (e.g. two V4.1 Flash snapshots) merge into one row, as elsewhere. */
+  const mergeModels = (models: TasksSnapshot["classifications"][number]["models"]): TaskModel[] => {
+    const merged = new Map<string, TaskModel>();
+    for (const m of models) {
+      const share = metric === "tokens" ? m.tag_token_share : m.tag_usage_share;
+      if (share <= 0) continue;
+      const { key, ...info } = describe(m.id);
+      const prev = merged.get(key);
+      if (prev) prev.share += share;
+      else merged.set(key, { id: key, ...info, share });
+    }
+    return [...merged.values()].sort((a, b) => b.share - a.share);
   };
   const groups = new Map<string, MacroRow>();
   for (const c of snapshot.classifications) {
@@ -139,14 +152,7 @@ export function buildTaskView(
       macro: c.macro_category,
       macroLabel,
       share,
-      models: c.models
-        .map((m) => ({
-          id: m.id,
-          ...describe(m.id),
-          share: metric === "tokens" ? m.tag_token_share : m.tag_usage_share,
-        }))
-        .filter((m) => m.share > 0)
-        .sort((a, b) => b.share - a.share),
+      models: mergeModels(c.models),
     });
     groups.set(c.macro_category, group);
   }
