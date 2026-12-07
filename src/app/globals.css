@@ -323,6 +323,7 @@
   /* Prose for methodology and legal pages */
   .prose-page {
     @apply max-w-3xl text-[15.5px] leading-relaxed text-ink;
+    overflow-wrap: anywhere; /* licence notices and long identifiers must wrap at 320px */
   }
   .prose-page h2 {
     @apply mt-10 mb-3 text-2xl;

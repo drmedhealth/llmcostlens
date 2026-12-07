@@ -506,36 +506,44 @@ function Comparison({
           testId="compare-prices"
         >
           <PricingStatus />
-          <table className="data-table mt-2">
-            <thead>
-              <tr>
-                <th scope="col">Model</th>
-                <th scope="col" className="n">
-                  Rank
-                </th>
-                <th scope="col" className="n">
-                  Tokens
-                </th>
-                <th scope="col" className="n">
-                  $/M in
-                </th>
-                <th scope="col" className="n">
-                  $/M out
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {entries.map((e) => (
-                <tr key={e.key}>
-                  <td>{e.name}</td>
-                  <td className="n">{e.rank ?? "–"}</td>
-                  <td className="n">{compact(e.windowTokens)}</td>
-                  <td className="n">{usd(perMillion(e.promptPrice))}</td>
-                  <td className="n">{usd(perMillion(e.completionPrice))}</td>
+          {/* Five numeric columns don't fit a 320px phone: scroll the table, not the page. */}
+          <div
+            className="mt-2 overflow-x-auto"
+            tabIndex={0}
+            role="region"
+            aria-label="List prices table"
+          >
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Model</th>
+                  <th scope="col" className="n">
+                    Rank
+                  </th>
+                  <th scope="col" className="n">
+                    Tokens
+                  </th>
+                  <th scope="col" className="n">
+                    $/M in
+                  </th>
+                  <th scope="col" className="n">
+                    $/M out
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {entries.map((e) => (
+                  <tr key={e.key}>
+                    <td>{e.name}</td>
+                    <td className="n">{e.rank ?? "–"}</td>
+                    <td className="n">{compact(e.windowTokens)}</td>
+                    <td className="n">{usd(perMillion(e.promptPrice))}</td>
+                    <td className="n">{usd(perMillion(e.completionPrice))}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </ChartPanel>
       </div>
     </div>

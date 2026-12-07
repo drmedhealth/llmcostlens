@@ -89,7 +89,7 @@ export default function SupportPage() {
         </div>
       </PageHeader>
 
-      <div className="container-page grid gap-10 py-14 lg:grid-cols-[1.4fr_1fr]">
+      <div className="container-page grid gap-10 py-14 [overflow-wrap:anywhere] lg:grid-cols-[1.4fr_1fr] [&>*]:min-w-0">
         <section aria-labelledby="crypto-title" className="space-y-4">
           <h2 id="crypto-title" className="text-2xl">
             Crypto

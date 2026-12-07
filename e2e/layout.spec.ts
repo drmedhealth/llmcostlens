@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { NAV } from "../src/lib/config/routes";
+import { NAV, PAGE_ROUTES } from "../src/lib/config/routes";
 
 import { mockNetwork } from "./fixtures/openrouter";
 
@@ -39,6 +39,22 @@ test.describe("header and page width", () => {
         await expect(page.getByRole("link", { name: "Settings" })).toBeInViewport({ ratio: 1 });
       }
     });
+  }
+});
+
+// Every page (not just the sample above) at phone widths: long citations, licence notices and
+// wide tables have each pushed a single page past 320px before.
+test("every route fits 320px and 390px without sideways scroll", async ({ page }) => {
+  test.setTimeout(120_000);
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const route of ["/", ...PAGE_ROUTES]) {
+      await page.goto(route);
+      await expect(page.locator("main")).toBeVisible();
+      await page.waitForTimeout(250);
+      const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(scrollWidth, `${route} at ${width}px`).toBeLessThanOrEqual(width);
+    }
   }
 });
 

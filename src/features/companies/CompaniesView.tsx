@@ -163,7 +163,8 @@ function CompanyIndex({ ds, w }: { ds: Dataset; w: DayWindow }) {
         <SmallMultiples items={multiples} format={compact} />
       </ChartPanel>
 
-      <div className="grid gap-6 xl:grid-cols-[1.3fr_1fr]">
+      {/* min-w-0 on grid items: charts inside must shrink to the column, not widen the page. */}
+      <div className="grid gap-6 xl:grid-cols-[1.3fr_1fr] [&>*]:min-w-0">
         <ChartPanel
           title="Market concentration (HHI)"
           subtitle={`Window HHI ${Math.round(hhiNow).toLocaleString("en-US")}: ${hhiBand(hhiNow)}. Daily value and 7-day average.`}

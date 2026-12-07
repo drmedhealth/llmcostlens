@@ -208,7 +208,9 @@ export function ChartPanel({
         </div>
         {asTable && <DataTable table={table} caption={title} />}
       </div>
-      <div className="mt-3 space-y-1 border-t border-line/25 pt-2.5 font-mono text-[11px] leading-relaxed text-muted">
+      {/* overflow-wrap:anywhere: citations carry long unbreakable URLs (the CC BY licence link)
+          that would otherwise push the panel past a 320px viewport. */}
+      <div className="mt-3 min-w-0 space-y-1 border-t border-line/25 pt-2.5 font-mono text-[11px] leading-relaxed [overflow-wrap:anywhere] text-muted">
         {cites.map((line) => (
           <p key={line} data-testid="citation">
             {line}
