@@ -50,6 +50,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
+      # E2E assertions are written against the deterministic sample data, not the live snapshot
+      # the daily refresh commits, so tests do not change with each day's numbers.
+      - run: npm run data:sample
       - run: npm run build
       - run: npm run test:e2e
       - if: failure()

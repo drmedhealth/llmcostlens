@@ -58,6 +58,22 @@ test("every route fits 320px and 390px without sideways scroll", async ({ page }
   }
 });
 
+// The leaderboard's own scroll box must not hide the 30-day sparklines on common phone widths.
+test("overview leaderboard fits phone widths without sideways scroll", async ({ page }) => {
+  test.setTimeout(90_000);
+  for (const width of [320, 360, 375, 390, 412, 430, 640, 768, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    const box = page.getByTestId("leaderboard");
+    await expect(box.getByRole("row")).toHaveCount(16);
+    const { scrollWidth, clientWidth } = await box.evaluate((el) => ({
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+    }));
+    expect(scrollWidth, `leaderboard at ${width}px`).toBeLessThanOrEqual(clientWidth);
+  }
+});
+
 test("desktop More menu: keyboard, Escape returns focus, outside click closes", async ({
   page,
 }) => {

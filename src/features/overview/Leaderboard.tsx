@@ -44,10 +44,12 @@ export function Leaderboard({
       <table className="data-table">
         <thead>
           <tr>
-            <th scope="col" className="n">
+            <th scope="col" className="n max-md:pl-1">
               #
             </th>
-            <th scope="col">Δ</th>
+            <th scope="col" className="max-md:hidden">
+              Δ
+            </th>
             <th scope="col">Model</th>
             <th scope="col" className="max-sm:hidden">
               Company
@@ -58,14 +60,22 @@ export function Leaderboard({
             <th scope="col" className="n">
               Share
             </th>
-            <th scope="col">30 days</th>
+            <th scope="col" className="max-md:hidden">
+              30 days
+            </th>
           </tr>
         </thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.key}>
-              <td className="n">{r.rank}</td>
-              <td className="font-mono text-xs">
+              <td className="n max-md:pl-1">
+                {r.rank}
+                {/* Phones and small tablets: the rank change sits under the rank instead of in its own column. */}
+                <span className="block text-xs md:hidden">
+                  <RankDelta delta={r.delta} />
+                </span>
+              </td>
+              <td className="font-mono text-xs max-md:hidden">
                 <RankDelta delta={r.delta} />
               </td>
               <td>
@@ -75,7 +85,19 @@ export function Leaderboard({
                 >
                   {r.name}
                 </Link>
-                <StatusBadge status={statuses?.get(r.key)} quiet className="ml-2 align-middle" />
+                <StatusBadge
+                  status={statuses?.get(r.key)}
+                  quiet
+                  className="ml-2 align-middle max-md:mt-1 max-md:ml-0 max-md:flex max-md:w-fit max-md:whitespace-normal"
+                />
+                {/* Phones and small tablets: the 30-day trend sits under the model name so the table fits the screen. */}
+                <Sparkline
+                  values={r.spark}
+                  color={companyColor(r.companyId)}
+                  width={64}
+                  height={18}
+                  className="mt-1 md:hidden"
+                />
               </td>
               <td className="max-sm:hidden">
                 <span className="inline-flex items-center gap-1.5">
@@ -87,9 +109,9 @@ export function Leaderboard({
                   {r.company}
                 </span>
               </td>
-              <td className="n">{compact(r.tokens)}</td>
-              <td className="n">{pct(r.share)}</td>
-              <td>
+              <td className="n max-[359px]:text-xs">{compact(r.tokens)}</td>
+              <td className="n max-[359px]:text-xs">{pct(r.share)}</td>
+              <td className="max-md:hidden">
                 <Sparkline values={r.spark} color={companyColor(r.companyId)} />
               </td>
             </tr>

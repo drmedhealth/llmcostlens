@@ -443,11 +443,13 @@ export function Sparkline({
   color = "rgb(var(--c-ink))",
   width = 96,
   height = 24,
+  className,
 }: {
   values: readonly number[];
   color?: string;
   width?: number;
   height?: number;
+  className?: string;
 }) {
   let max = 0;
   for (const v of values) max = Math.max(max, v);
@@ -464,7 +466,7 @@ export function Sparkline({
       .curve(curveMonotoneX)([...values]) ?? "";
   const last = values[values.length - 1] ?? 0;
   return (
-    <svg width={width} height={height} aria-hidden="true" className="block">
+    <svg width={width} height={height} aria-hidden="true" className={`block ${className ?? ""}`}>
       <path d={d} fill="none" stroke={color} strokeWidth={1.5} strokeLinejoin="round" />
       <circle cx={x(values.length - 1)} cy={y(last)} r={2.5} fill={color} />
     </svg>

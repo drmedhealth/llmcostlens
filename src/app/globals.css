@@ -307,10 +307,10 @@
     @apply relative w-full border-collapse text-sm;
   }
   .data-table th {
-    @apply sticky top-0 border-b border-line/50 bg-surface-2 px-3 py-2 text-left font-mono text-[11px] font-medium tracking-wider text-muted uppercase;
+    @apply sticky top-0 border-b border-line/50 bg-surface-2 px-3 py-2 text-left font-mono text-[11px] font-medium tracking-wider text-muted uppercase max-sm:px-2;
   }
   .data-table td {
-    @apply border-b border-line/20 px-3 py-1.5 align-middle;
+    @apply border-b border-line/20 px-3 py-1.5 align-middle max-sm:px-2;
   }
   .data-table td.n,
   .data-table th.n {
