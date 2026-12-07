@@ -1,6 +1,5 @@
 "use client";
 
-import { Html } from "@react-three/drei";
 import { useEffect, useMemo } from "react";
 import { BufferAttribute, BufferGeometry } from "three";
 
@@ -9,12 +8,14 @@ import { compact, shortDate } from "@/lib/analytics/format";
 import { logTicks, type LogDomain } from "../grid";
 import { FIELD, cellPosition, sceneColors } from "../sceneTheme";
 
+import { SceneHtml } from "./SceneHtml";
+
 /** DOM labels stay above the canvas but below site chrome (drei's default is ~16M). */
 const Z: [number, number] = [12, 0];
 
 /**
  * 3D axes for the bar terrain and the surface: day ticks along the front edge, model names down
- * the left edge, log-decade token ticks up the back-left corner. Labels are DOM (drei <Html>),
+ * the left edge, log-decade token ticks up the back-left corner. Labels are DOM (drei <SceneHtml>),
  * so they use the site's self-hosted fonts: no troika font fetch from a CDN (CSP font-src 'self').
  */
 export function AxisLabels({
@@ -78,18 +79,18 @@ export function AxisLabels({
       </lineSegments>
       {dateTicks.map(({ col, label }) => {
         return (
-          <Html key={`d-${col}`} position={[xAt(col), 0, halfD + 0.55]} center zIndexRange={Z}>
+          <SceneHtml key={`d-${col}`} position={[xAt(col), 0, halfD + 0.55]} center zIndexRange={Z}>
             <span className="scene-label">{label}</span>
-          </Html>
+          </SceneHtml>
         );
       })}
-      <Html position={[halfW + 0.6, 0, halfD + 0.55]} center zIndexRange={Z}>
+      <SceneHtml position={[halfW + 0.6, 0, halfD + 0.55]} center zIndexRange={Z}>
         <span className="scene-label-strong">day →</span>
-      </Html>
+      </SceneHtml>
       {rows.map((r, i) => {
         if (i % rowStep !== 0) return null;
         return (
-          <Html key={`r-${r.key}`} position={[-halfW - 0.3, 0, zAt(i)]} zIndexRange={Z}>
+          <SceneHtml key={`r-${r.key}`} position={[-halfW - 0.3, 0, zAt(i)]} zIndexRange={Z}>
             <span className="scene-label inline-flex -translate-x-full -translate-y-1/2 items-center gap-1">
               <span
                 aria-hidden
@@ -98,11 +99,11 @@ export function AxisLabels({
               />
               {i + 1}. {r.label}
             </span>
-          </Html>
+          </SceneHtml>
         );
       })}
       {yTicks.map((t) => (
-        <Html
+        <SceneHtml
           key={`y-${t.value}`}
           position={[-halfW - 0.3, t.h * FIELD.maxH, -halfD]}
           zIndexRange={Z}
@@ -110,13 +111,13 @@ export function AxisLabels({
           <span className="scene-label inline-block -translate-x-full -translate-y-1/2">
             {compact(t.value)}
           </span>
-        </Html>
+        </SceneHtml>
       ))}
-      <Html position={[-halfW - 0.3, FIELD.maxH + 0.45, -halfD]} zIndexRange={Z}>
+      <SceneHtml position={[-halfW - 0.3, FIELD.maxH + 0.45, -halfD]} zIndexRange={Z}>
         <span className="scene-label-strong inline-block -translate-x-1/2 -translate-y-1/2">
           tokens/day (log)
         </span>
-      </Html>
+      </SceneHtml>
     </group>
   );
 }

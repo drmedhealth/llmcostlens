@@ -97,7 +97,8 @@ export function BarRace({
           aria-valuetext={dates[day] ? fmtFullDay(parseDay(dates[day])) : ""}
           className="min-w-40 flex-1 accent-[rgb(var(--c-accent-text))]"
         />
-        <span className="num text-sm text-ink" aria-live="polite">
+        {/* Announce the day only when paused: during play it would speak every frame. */}
+        <span className="num text-sm text-ink" aria-live={playing ? "off" : "polite"}>
           {dates[day] ? fmtFullDay(parseDay(dates[day])) : "–"}
         </span>
       </div>

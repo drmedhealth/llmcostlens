@@ -49,7 +49,9 @@ export function Leaderboard({
             </th>
             <th scope="col">Δ</th>
             <th scope="col">Model</th>
-            <th scope="col">Company</th>
+            <th scope="col" className="max-sm:hidden">
+              Company
+            </th>
             <th scope="col" className="n">
               Tokens
             </th>
@@ -75,7 +77,7 @@ export function Leaderboard({
                 </Link>
                 <StatusBadge status={statuses?.get(r.key)} quiet className="ml-2 align-middle" />
               </td>
-              <td>
+              <td className="max-sm:hidden">
                 <span className="inline-flex items-center gap-1.5">
                   <span
                     aria-hidden

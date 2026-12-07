@@ -72,6 +72,7 @@ export function IntervalChart({
                 key={d.key}
                 tabIndex={0}
                 className="chart-mark"
+                role="img"
                 aria-label={`${d.label}: ${format(d.estimate)}, 90% band ${format(d.lower)} to ${format(d.upper)}`}
                 onPointerEnter={() => setActive(i)}
                 onFocus={() => setActive(i)}

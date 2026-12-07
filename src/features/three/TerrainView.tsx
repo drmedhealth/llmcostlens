@@ -523,6 +523,7 @@ function Explorer({ ds }: { ds: Dataset }) {
                   className="chart-mark relative h-[480px] w-full overflow-hidden sm:h-[580px]"
                   data-testid="terrain-3d"
                   data-mode={mode}
+                  data-stars={mode === "galaxy" ? stars.length : undefined}
                   data-scene-state={settled ? "ready" : "loading"}
                   style={{ cursor: hoverCell || hoverKey ? "pointer" : undefined }}
                 >

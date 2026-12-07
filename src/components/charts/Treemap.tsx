@@ -121,39 +121,51 @@ export function Treemap({
                 fill={colorOf(leaf)}
                 opacity={active && active !== leaf ? 0.6 : 0.92}
               />
-              {w > 70 && h > 26 && (
-                <text
-                  x={leaf.x0 + 5}
-                  y={leaf.y0 + 14}
-                  fill="#ffffff"
-                  stroke="#0b0d10"
-                  strokeWidth={2.5}
-                  paintOrder="stroke"
-                  fontSize={11}
-                  fontFamily="var(--font-sans)"
-                >
-                  {leaf.data.label.length > w / 6.5
-                    ? `${leaf.data.label.slice(0, Math.max(3, Math.floor(w / 6.5) - 1))}…`
-                    : leaf.data.label}
-                </text>
-              )}
-              {w > 70 && h > 40 && (
-                <text
-                  x={leaf.x0 + 5}
-                  y={leaf.y0 + 28}
-                  fill="#ffffff"
-                  stroke="#0b0d10"
-                  strokeWidth={2.5}
-                  paintOrder="stroke"
-                  fontSize={10.5}
-                  fontFamily="var(--font-mono)"
-                >
-                  {format(leaf.value ?? 0)}
-                </text>
-              )}
             </g>
           );
         })}
+        {/* Leaf captions sit in their own decorative layer, outside the buttons, so each
+            button's accessible name is exactly its aria-label (no truncated text inside). */}
+        <g aria-hidden="true" pointerEvents="none">
+          {root.leaves().map((leaf) => {
+            const w = leaf.x1 - leaf.x0;
+            const h = leaf.y1 - leaf.y0;
+            return (
+              <g key={`t-${leaf.parent?.data.key}-${leaf.data.key}`}>
+                {w > 70 && h > 26 && (
+                  <text
+                    x={leaf.x0 + 5}
+                    y={leaf.y0 + 14}
+                    fill="#ffffff"
+                    stroke="#0b0d10"
+                    strokeWidth={2.5}
+                    paintOrder="stroke"
+                    fontSize={11}
+                    fontFamily="var(--font-sans)"
+                  >
+                    {leaf.data.label.length > w / 6.5
+                      ? `${leaf.data.label.slice(0, Math.max(3, Math.floor(w / 6.5) - 1))}…`
+                      : leaf.data.label}
+                  </text>
+                )}
+                {w > 70 && h > 40 && (
+                  <text
+                    x={leaf.x0 + 5}
+                    y={leaf.y0 + 28}
+                    fill="#ffffff"
+                    stroke="#0b0d10"
+                    strokeWidth={2.5}
+                    paintOrder="stroke"
+                    fontSize={10.5}
+                    fontFamily="var(--font-mono)"
+                  >
+                    {format(leaf.value ?? 0)}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+        </g>
       </svg>
       {active && (
         <ChartTooltip

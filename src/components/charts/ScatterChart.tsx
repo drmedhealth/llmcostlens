@@ -191,7 +191,12 @@ export function ScatterChart({
             fill="transparent"
             tabIndex={0}
             className="chart-mark"
+            role="slider"
             aria-label="Scatter plot. Use left and right arrow keys to step through models by price."
+            aria-valuemin={0}
+            aria-valuemax={Math.max(0, sorted.length - 1)}
+            aria-valuenow={active ?? 0}
+            aria-valuetext={current?.label ?? sorted[0]?.label ?? "No models"}
             onPointerMove={onMove}
             onFocus={() => setActive((a) => a ?? 0)}
             onBlur={() => setActive(null)}

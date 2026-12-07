@@ -17,17 +17,23 @@ export const PAGE_ROUTES = [
   "/terms",
 ] as const;
 
+/**
+ * Header navigation. `primary` links sit in the desktop bar; the rest go in its "More" menu.
+ * The mobile menu sheet lists every link.
+ */
 export const NAV = [
-  { href: "/", label: "Overview" },
-  { href: "/models", label: "Models" },
-  { href: "/companies", label: "Companies" },
-  { href: "/cost", label: "Cost" },
-  { href: "/compare", label: "Compare" },
-  { href: "/lifecycle", label: "Lifecycle" },
-  { href: "/insights", label: "Insights" },
-  { href: "/sources", label: "Sources" },
-  { href: "/terrain", label: "Terrain" },
-  { href: "/disclosures", label: "Disclosures" },
-  { href: "/analyst", label: "Analyst" },
-  { href: "/methodology", label: "Method" },
+  { href: "/", label: "Overview", primary: true },
+  { href: "/models", label: "Models", primary: true },
+  { href: "/companies", label: "Companies", primary: true },
+  { href: "/cost", label: "Cost", primary: true },
+  { href: "/insights", label: "Insights", primary: true },
+  { href: "/terrain", label: "Terrain", primary: true },
+  { href: "/lifecycle", label: "Lifecycle", primary: false },
+  { href: "/compare", label: "Compare", primary: false },
+  { href: "/sources", label: "Sources", primary: false },
+  { href: "/disclosures", label: "Disclosures", primary: false },
+  { href: "/methodology", label: "Methodology", primary: false },
+  { href: "/analyst", label: "Analyst", primary: false },
 ] as const;
+
+export type NavItem = (typeof NAV)[number];

@@ -1,6 +1,5 @@
 "use client";
 
-import { Html } from "@react-three/drei";
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, type RefObject } from "react";
 import {
@@ -18,6 +17,8 @@ import { companyHex } from "@/lib/viz/palette";
 import { flattenPlanets, planetPosition, type PlanetRef, type Star } from "../galaxy";
 import { MAX_FRAME_DT } from "../motionMath";
 import { sceneColors } from "../sceneTheme";
+
+import { SceneHtml } from "./SceneHtml";
 
 const Z: [number, number] = [12, 0];
 const dummy = new Object3D();
@@ -229,9 +230,11 @@ export function Galaxy({
             distance={s.extent * 1.4}
             decay={1.4}
           />
-          <Html position={[0, s.radius + 0.55, 0]} center zIndexRange={Z}>
-            <span className="scene-label-strong">{s.company}</span>
-          </Html>
+          <SceneHtml position={[0, s.radius + 0.55, 0]} center zIndexRange={Z}>
+            <span className="scene-label-strong" data-testid="star-label">
+              {s.company}
+            </span>
+          </SceneHtml>
         </group>
       ))}
       <instancedMesh
@@ -294,9 +297,9 @@ function FollowLabel({
   });
   return (
     <group ref={group}>
-      <Html center zIndexRange={Z}>
+      <SceneHtml center zIndexRange={Z}>
         <span className={strong ? "scene-label-strong" : "scene-label"}>{item.planet.label}</span>
-      </Html>
+      </SceneHtml>
     </group>
   );
 }

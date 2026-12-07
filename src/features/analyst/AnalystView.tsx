@@ -108,7 +108,12 @@ function Analyst({ ds }: { ds: Dataset }) {
             </form>
           </>
         )}
-        <div aria-live="polite" aria-busy={busy} data-testid="analyst-answer">
+        {/* The streamed text is not a live region (it would re-announce every chunk); one
+            status line says when the answer is ready or failed. */}
+        <p role="status" className="sr-only" data-testid="analyst-status">
+          {run.status === "done" ? "Answer ready." : busy ? "Writing the answer…" : ""}
+        </p>
+        <div aria-busy={busy} data-testid="analyst-answer">
           {asked && <p className="mb-2 font-mono text-xs text-muted">Q: {asked}</p>}
           {run.status === "connecting" && (
             <p className="flex items-center gap-2 text-sm text-muted">
@@ -145,6 +150,9 @@ function Analyst({ ds }: { ds: Dataset }) {
           Computed in your browser. This is the whole context sent with your question.
         </p>
         <pre
+          tabIndex={0}
+          role="region"
+          aria-label="Data summary"
           className="mt-3 max-h-[560px] overflow-auto rounded-sm bg-surface-2 p-3 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap"
           data-testid="analyst-summary"
         >

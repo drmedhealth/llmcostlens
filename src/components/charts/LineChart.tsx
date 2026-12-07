@@ -5,6 +5,8 @@ import { area, curveMonotoneX, line } from "d3-shape";
 import { motion } from "framer-motion";
 import { useState, type KeyboardEvent, type PointerEvent } from "react";
 
+import { estimateTextWidth, placeLabels } from "@/lib/viz/labels";
+
 import { ChartTooltip, fmtDay, fmtFullDay, parseDay, tickIndices } from "./primitives";
 import { useWidth } from "./useSize";
 
@@ -57,6 +59,42 @@ export interface PointMark {
 }
 
 const M = { top: 12, right: 16, bottom: 24, left: 52 };
+/** Annotation labels: font size (matches .chart-text) and how many rows they may stack in. */
+const NOTE_FONT = 10.5;
+const NOTE_LANES = 3;
+const NOTE_ROW = 12;
+/** First label row sits just under the marker squares. */
+const NOTE_TOP = 13;
+
+/**
+ * Regular log-axis ticks: powers of ten when the domain spans 2+ decades, else a 1-2-5 sequence
+ * (never d3's 1..9 ladder thinned by index, which printed 800, 400, 90, 50, 10).
+ */
+export function logTicks(lo: number, hi: number): number[] {
+  if (!(lo > 0) || !(hi > lo)) return [];
+  const e0 = Math.floor(Math.log10(lo));
+  const e1 = Math.ceil(Math.log10(hi));
+  const inRange = (v: number) => v >= lo * (1 - 1e-9) && v <= hi * (1 + 1e-9);
+  const decades: number[] = [];
+  for (let e = e0; e <= e1; e++) decades.push(10 ** e);
+  const major = decades.filter(inRange);
+  if (major.length >= 3) {
+    const stride = Math.ceil(major.length / 6);
+    return major.filter((_, i) => i % stride === 0);
+  }
+  const steps = [1, 2, 5];
+  const out: number[] = [];
+  for (const d of decades) for (const m of steps) if (inRange(d * m)) out.push(d * m);
+  return out.length >= 2 ? out : major;
+}
+
+/** Canvas-coloured outline behind label text so it stays legible over lines and marks. */
+const HALO = {
+  stroke: "rgb(var(--c-surface))",
+  strokeWidth: 3,
+  strokeLinejoin: "round",
+  paintOrder: "stroke",
+} as const;
 
 /**
  * Multi-line time chart with optional prediction band, horizontal reading zones and date
@@ -153,10 +191,20 @@ export function LineChart({
   };
 
   const ticks = tickIndices(n, Math.max(2, Math.floor(innerW / 90)));
+  // Launch/retire labels: greedy rows by measured extent; the rest become numbered markers
+  // listed under the chart, so no two labels ever overlap.
+  const placements = placeLabels(
+    annotations.map((a) => ({ x: x(a.index), width: estimateTextWidth(a.label, NOTE_FONT) })),
+    { lanes: NOTE_LANES, bound: innerW },
+  );
+  let overflowCount = 0;
+  const notes = annotations.map((a, i) => {
+    const p = placements[i];
+    const number = p && p.lane === null ? ++overflowCount : null;
+    return { a, p, number };
+  });
   const [d0, d1] = y.domain() as [number, number];
-  const yTicks = log
-    ? y.ticks(4).filter((_, i, all) => all.length <= 6 || i % Math.ceil(all.length / 5) === 0)
-    : y.ticks(4);
+  const yTicks = log ? logTicks(d0, d1) : y.ticks(4);
 
   return (
     <div ref={ref} className="relative w-full" onPointerLeave={() => setCursor(null)}>
@@ -205,7 +253,7 @@ export function LineChart({
             </g>
           ))}
           {band && <path d={bandPath} fill={band.color} fillOpacity={0.16} />}
-          {annotations.map((a, ai) => (
+          {notes.map(({ a, number }) => (
             <g key={`${a.index}-${a.label}`} transform={`translate(${x(a.index)},0)`}>
               <line y2={innerH} stroke="rgb(var(--c-line))" strokeWidth={1} />
               <rect
@@ -217,14 +265,11 @@ export function LineChart({
                 stroke="rgb(var(--c-ink))"
                 strokeWidth={a.kind === "retire" ? 1.5 : 0.8}
               />
-              <text
-                className="chart-text"
-                x={x(a.index) > innerW - 140 ? -4 : 8}
-                y={6 + (ai % 4) * 12}
-                textAnchor={x(a.index) > innerW - 140 ? "end" : "start"}
-              >
-                {a.label}
-              </text>
+              {number !== null && (
+                <text className="chart-text" x={2} y={-3} textAnchor="middle" {...HALO}>
+                  {number}
+                </text>
+              )}
             </g>
           ))}
           {series.map((s) => {
@@ -245,6 +290,21 @@ export function LineChart({
               />
             );
           })}
+          {/* Labels last, over marker lines and series, each on a canvas-coloured halo. */}
+          {notes.map(({ a, p, number }) =>
+            number !== null || !p ? null : (
+              <text
+                key={`l-${a.index}-${a.label}`}
+                className="chart-text"
+                x={p.left}
+                y={NOTE_TOP + (p.lane ?? 0) * NOTE_ROW}
+                dy="0.32em"
+                {...HALO}
+              >
+                {a.label}
+              </text>
+            ),
+          )}
           {baseline !== undefined && (
             <line
               x2={innerW}
@@ -313,7 +373,12 @@ export function LineChart({
             fill="transparent"
             tabIndex={0}
             className="chart-mark"
+            role="slider"
             aria-label="Plot area. Use left and right arrow keys to read values by day."
+            aria-valuemin={0}
+            aria-valuemax={Math.max(0, n - 1)}
+            aria-valuenow={cursor ?? Math.max(0, n - 1)}
+            aria-valuetext={labelAt(cursor ?? Math.max(0, n - 1))}
             onPointerMove={move}
             onFocus={() => setCursor((c) => c ?? n - 1)}
             onBlur={() => setCursor(null)}
@@ -321,6 +386,18 @@ export function LineChart({
           />
         </g>
       </svg>
+      {overflowCount > 0 && (
+        <ol className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 font-mono text-[11px] text-muted">
+          {notes.map(({ a, number }) =>
+            number === null ? null : (
+              <li key={`${a.index}-${a.label}`}>
+                <span className="font-semibold text-ink">{number}</span> {a.label} ·{" "}
+                {labelAt(a.index)}
+              </li>
+            ),
+          )}
+        </ol>
+      )}
       {cursor !== null && dates[cursor] !== undefined && (
         <ChartTooltip
           x={M.left + x(cursor)}

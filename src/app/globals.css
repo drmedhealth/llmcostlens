@@ -18,13 +18,13 @@
   --c-surface: 251 250 247;
   --c-surface-2: 236 233 225;
   --c-ink: 17 20 24;
-  --c-muted: 87 92 99; /* 6.0:1 on canvas */
-  --c-line: 142 138 128;
-  --c-grid: 214 209 197;
+  --c-muted: 80 85 92; /* 6.7:1 on canvas, 6.2:1 on surface-2, 5.5:1 even on solid grid */
+  --c-line: 126 122 113; /* control borders: 3.8:1 canvas, 4.1:1 surface, 3.5:1 surface-2 */
+  --c-grid: 224 220 210; /* decorative; light enough that text over it stays AA */
   --c-accent: 198 244 50; /* signal lime: fill only */
   --c-accent-ink: 11 13 16; /* 15.2:1 on lime */
-  --c-accent-text: 74 100 0; /* lime family, readable as text: 6.5:1 */
-  --c-cyan: 10 110 148; /* 5.5:1 */
+  --c-accent-text: 66 90 0; /* lime family, readable as text: 7.0:1 canvas, 5.7:1 grid */
+  --c-cyan: 8 100 136; /* 5.9:1 canvas, 4.8:1 grid */
   --c-flare: 168 60 0; /* 6.1:1 */
   --c-flare-fill: 242 163 58;
   --c-ok: 29 122 58;
@@ -288,8 +288,10 @@
 
   /* Forms */
   .input {
-    @apply w-full rounded-sm border border-line/60 bg-surface px-3 py-2 text-ink transition duration-150;
-    @apply placeholder:text-muted hover:border-ink/60 focus:border-cyan focus:outline-none;
+    /* Full-strength line: >= 3:1 against surface, canvas and surface-2 in both themes (1.4.11).
+       Focus keeps the global 2px :focus-visible ring and also darkens the border. */
+    @apply w-full rounded-sm border border-line bg-surface px-3 py-2 text-ink transition duration-150;
+    @apply placeholder:text-muted hover:border-ink focus:border-cyan;
   }
   .label {
     @apply mb-1.5 block font-mono text-xs tracking-wider text-muted uppercase;
@@ -299,8 +301,10 @@
   }
 
   /* Data table used for every "View as table" alternative. */
+  /* relative: screen-reader-only text in cells (absolutely positioned) stays inside the table's
+     scroll container instead of widening the page on narrow screens. */
   .data-table {
-    @apply w-full border-collapse text-sm;
+    @apply relative w-full border-collapse text-sm;
   }
   .data-table th {
     @apply sticky top-0 border-b border-line/50 bg-surface-2 px-3 py-2 text-left font-mono text-[11px] font-medium tracking-wider text-muted uppercase;
@@ -337,6 +341,7 @@
   }
   .prose-page a {
     @apply underline;
+    overflow-wrap: anywhere; /* long URLs wrap instead of widening the page at 320px */
   }
   .prose-page code {
     @apply rounded-xs bg-surface-2 px-1.5 py-0.5 font-mono text-[0.88em];
@@ -420,10 +425,10 @@
 
   /* Labels drawn over WebGL scenes (drei <Html>): text tokens on a solid surface chip. */
   .scene-label {
-    @apply pointer-events-none rounded-xs bg-surface/85 px-1 py-px font-mono text-[10px] leading-tight whitespace-nowrap text-muted select-none;
+    @apply pointer-events-none rounded-xs bg-surface px-1 py-px font-mono text-[10px] leading-tight whitespace-nowrap text-muted select-none;
   }
   .scene-label-strong {
-    @apply pointer-events-none rounded-xs bg-surface/85 px-1 py-px font-mono text-[10px] leading-tight font-semibold whitespace-nowrap text-ink select-none;
+    @apply pointer-events-none rounded-xs bg-surface px-1 py-px font-mono text-[10px] leading-tight font-semibold whitespace-nowrap text-ink select-none;
   }
   /* Readouts and overlays on top of a canvas. */
   .scene-readout {

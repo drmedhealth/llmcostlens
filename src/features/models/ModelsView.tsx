@@ -110,8 +110,12 @@ function ModelTable({ ds, w }: { ds: Dataset; w: DayWindow }) {
               </th>
               <th scope="col">Model</th>
               <th scope="col">Status</th>
-              <th scope="col">Company</th>
-              <th scope="col">Family</th>
+              <th scope="col" className="max-sm:hidden">
+                Company
+              </th>
+              <th scope="col" className="max-sm:hidden">
+                Family
+              </th>
               <th scope="col" className="n">
                 Tokens
               </th>
@@ -147,7 +151,7 @@ function ModelTable({ ds, w }: { ds: Dataset; w: DayWindow }) {
                   <td>
                     <StatusBadge status={statuses.get(g.key)} />
                   </td>
-                  <td>
+                  <td className="max-sm:hidden">
                     <span className="inline-flex items-center gap-1.5">
                       <span
                         aria-hidden
@@ -157,7 +161,7 @@ function ModelTable({ ds, w }: { ds: Dataset; w: DayWindow }) {
                       {g.company}
                     </span>
                   </td>
-                  <td className="text-muted">{m?.family}</td>
+                  <td className="text-muted max-sm:hidden">{m?.family}</td>
                   <td className="n">{compact(g.total)}</td>
                   <td className="n">{pct(g.share, 2)}</td>
                   <td className={`n ${wow == null ? "" : wow >= 0 ? "text-ok" : "text-danger"}`}>

@@ -67,7 +67,7 @@ export function Heatmap({
         data-chart
         width={width}
         height={height}
-        role="presentation"
+        role="img"
         className="chart-mark block"
         tabIndex={0}
         aria-label="Heat matrix of tokens by model and day. Arrow keys move between cells."

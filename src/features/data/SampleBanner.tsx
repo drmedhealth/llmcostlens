@@ -11,7 +11,7 @@ export function SampleBanner() {
   if (!sample) return null;
   return (
     <div
-      role="alert"
+      role="status"
       data-testid="sample-banner"
       className="border-b-2 border-ink bg-flare-fill text-accent-ink"
     >

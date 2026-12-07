@@ -46,7 +46,7 @@ function Tile({
       >
         {label}
       </dt>
-      <dd className="num truncate font-display text-2xl font-semibold sm:text-[1.7rem]">
+      <dd className="num font-display text-2xl font-semibold [overflow-wrap:anywhere] sm:text-[1.7rem]">
         {children}
       </dd>
       {sub && <dd className="truncate font-mono text-[11px]">{sub}</dd>}

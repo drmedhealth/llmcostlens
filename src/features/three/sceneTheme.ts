@@ -17,11 +17,11 @@ export interface SceneColors {
 const LIGHT: SceneColors = {
   surface: "#fbfaf7",
   ink: "#111418",
-  muted: "#575c63",
-  line: "#8e8a80",
-  grid: "#d6d1c5",
-  accent: "#4a6400",
-  rim: "#0a6e94",
+  muted: "#50555c",
+  line: "#7e7a71",
+  grid: "#e0dcd2",
+  accent: "#425a00",
+  rim: "#086488",
 };
 
 const DARK: SceneColors = {

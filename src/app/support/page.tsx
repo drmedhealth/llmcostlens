@@ -28,6 +28,8 @@ const TONES: Record<SupportLink["id"], string> = {
 
 async function Address({ name, value, note }: { name: string; value: string; note: string }) {
   // Rendered at build time: the QR code is static SVG, no network or script.
+  // Safety: the HTML below comes only from the `qrcode` library encoding the constant addresses
+  // in src/lib/support.ts. Keep `value` a build-time constant; never pass user input here.
   const svg = await qrSvg(value);
   return (
     <div className="panel flex flex-col gap-5 p-5 sm:flex-row">

@@ -108,6 +108,7 @@ export function WaterfallChart({
                 key={r.key}
                 tabIndex={0}
                 className="chart-mark"
+                role="img"
                 aria-label={`${r.label}: ${signed(r.value, r.total)}`}
                 onPointerEnter={() => setActive(i)}
                 onFocus={() => setActive(i)}
