@@ -1,10 +1,14 @@
 name: Refresh data
 
-# Daily refresh of public/data/rankings.json from OpenRouter's rankings Data API (CC BY 4.0).
-# Only the rankings are stored. OpenRouter's model catalogue (names, prices) is looked up live
-# by browsers and is never committed here.
-# Needs the repository secret OPENROUTER_DATA_KEY. Without it the job skips with a notice.
-# Uses 1 Data API request per run (OpenRouter allows 500 a day per account).
+# Daily refresh of the open data snapshots shipped with the site:
+#  - public/data/rankings.json from OpenRouter's rankings Data API (CC BY 4.0). Needs the
+#    repository secret OPENROUTER_DATA_KEY; without it this step skips with a notice. Uses 1 Data
+#    API request per run (OpenRouter allows 500 a day per account).
+#  - public/data/vercel-labs.json and vercel-models.json from the Vercel AI Gateway leaderboard
+#    export (CC BY 4.0, no key). It has no CORS headers, so it can only be fetched here, never by
+#    browsers. Runs whether or not the OpenRouter secret exists.
+# OpenRouter's model catalogue (names, prices) is looked up live by browsers and is never
+# committed here.
 
 on:
   schedule:
@@ -20,43 +24,46 @@ concurrency:
 
 jobs:
   refresh:
-    name: Fetch rankings snapshot
+    name: Fetch data snapshots
     runs-on: ubuntu-latest
     steps:
-      - name: Check for the data key
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Check for the OpenRouter data key
         id: key
         env:
           OPENROUTER_DATA_KEY: ${{ secrets.OPENROUTER_DATA_KEY }}
         run: |
           if [ -z "$OPENROUTER_DATA_KEY" ]; then
-            echo "::notice title=Data refresh skipped::Add the OPENROUTER_DATA_KEY repository secret to refresh rankings.json."
+            echo "::notice title=OpenRouter refresh skipped::Add the OPENROUTER_DATA_KEY repository secret to refresh rankings.json."
             echo "present=false" >> "$GITHUB_OUTPUT"
           else
             echo "present=true" >> "$GITHUB_OUTPUT"
           fi
       - if: steps.key.outputs.present == 'true'
-        uses: actions/checkout@v4
-      - if: steps.key.outputs.present == 'true'
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - if: steps.key.outputs.present == 'true'
-        run: npm ci
-      - if: steps.key.outputs.present == 'true'
-        name: Fetch rankings
+        name: Fetch OpenRouter rankings
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_DATA_KEY }}
         run: npm run data:fetch
-      - if: steps.key.outputs.present == 'true'
-        name: Commit if changed
+      - name: Fetch Vercel AI Gateway leaderboards
+        # A Vercel outage must not block the OpenRouter refresh: keep the old files on failure.
+        continue-on-error: true
+        run: node scripts/fetch-vercel.mjs
+      - name: Validate snapshots
+        run: npx vitest run src/lib/data/vercel.test.ts scripts/lib
+      - name: Commit if changed
         run: |
-          if git diff --quiet -- public/data/rankings.json; then
+          FILES="public/data/rankings.json public/data/vercel-labs.json public/data/vercel-models.json"
+          if git diff --quiet -- $FILES; then
             echo "No data change."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/data/rankings.json
-          git commit -m "data: refresh OpenRouter rankings snapshot"
+          git add $FILES
+          git commit -m "data: refresh OpenRouter and Vercel snapshots"
           git push

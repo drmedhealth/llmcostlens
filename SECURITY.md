@@ -18,6 +18,7 @@ analytics.
 | Data                          | Where it lives                                                  |
 | ----------------------------- | --------------------------------------------------------------- |
 | Rankings snapshot (CC BY 4.0) | `public/data/rankings.json`, served with the site               |
+| Vercel snapshots (CC BY 4.0)  | `public/data/vercel-*.json`, fetched at refresh time, not live  |
 | Model catalogue and prices    | Fetched live from openrouter.ai; memory and sessionStorage only |
 | Live rankings (with your key) | Memory of the current tab                                       |
 | Preferences                   | localStorage (`llmcostlens.settings.v1`), no keys               |

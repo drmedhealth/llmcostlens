@@ -1,6 +1,6 @@
 "use client";
 
-import { scaleLinear } from "d3-scale";
+import { scaleLinear, scaleLog } from "d3-scale";
 import { area, curveMonotoneX, line } from "d3-shape";
 import { motion } from "framer-motion";
 import { useState, type KeyboardEvent, type PointerEvent } from "react";
@@ -35,6 +35,25 @@ export interface Zone {
 export interface Annotation {
   index: number;
   label: string;
+  /** Marker style: launch/peak (default, accent square) or retire (outlined square). */
+  kind?: "event" | "retire";
+}
+
+/** Vertical shaded span (e.g. a changepoint regime). Solid fill, alternating tones. */
+export interface Region {
+  from: number;
+  to: number;
+  label: string;
+  /** 0 or 1: alternating solid tones so neighbouring regimes read apart. */
+  tone: 0 | 1;
+}
+
+/** Annotated point (e.g. an anomaly) drawn on a series. */
+export interface PointMark {
+  index: number;
+  value: number;
+  label: string;
+  direction: "up" | "down";
 }
 
 const M = { top: 12, right: 16, bottom: 24, left: 52 };
@@ -52,6 +71,11 @@ export function LineChart({
   height = 280,
   yFormat,
   yDomain,
+  log = false,
+  regions = [],
+  points = [],
+  xLabel,
+  baseline,
 }: {
   dates: readonly string[];
   series: readonly LineSeries[];
@@ -61,6 +85,14 @@ export function LineChart({
   height?: number;
   yFormat: (v: number) => string;
   yDomain?: [number, number];
+  /** Log y-scale (values <= 0 are not drawn). */
+  log?: boolean;
+  regions?: readonly Region[];
+  points?: readonly PointMark[];
+  /** Axis and tooltip label for index i, when x is not a date (e.g. "Day 12"). */
+  xLabel?: (i: number) => string;
+  /** Draws a solid reference line at this y value (e.g. 0 for a gap chart). */
+  baseline?: number;
 }) {
   const { ref, width } = useWidth<HTMLDivElement>();
   const [cursor, setCursor] = useState<number | null>(null);
@@ -69,17 +101,30 @@ export function LineChart({
   const innerH = height - M.top - M.bottom;
 
   let max = 0;
-  for (const s of series) for (const v of s.values) if (v != null && v > max) max = v;
+  let minPos = Number.POSITIVE_INFINITY;
+  for (const s of series)
+    for (const v of s.values) {
+      if (v != null && v > max) max = v;
+      if (v != null && v > 0 && v < minPos) minPos = v;
+    }
   if (band) for (const v of band.upper) if (v != null && v > max) max = v;
   for (const z of zones) max = Math.max(max, Math.min(z.to, max * 1.05 || z.to));
   const domain = yDomain ?? [0, max * 1.08 || 1];
   const x = scaleLinear()
     .domain([0, Math.max(1, n - 1)])
     .range([0, innerW]);
-  const y = scaleLinear().domain(domain).range([innerH, 0]).nice();
+  const y = log
+    ? scaleLog()
+        .domain([Number.isFinite(minPos) ? minPos * 0.8 : 1, Math.max(max * 1.25, 10)])
+        .range([innerH, 0])
+        .nice()
+    : scaleLinear().domain(domain).range([innerH, 0]).nice();
+  const defined = (v: number | null) => v != null && Number.isFinite(v) && (!log || v > 0);
+  const labelAt = (i: number) =>
+    xLabel ? xLabel(i) : dates[i] ? fmtDay(parseDay(dates[i] ?? "")) : "";
 
   const lineGen = line<number | null>()
-    .defined((v) => v != null && Number.isFinite(v))
+    .defined(defined)
     .x((_, i) => x(i))
     .y((v) => y(v ?? 0))
     .curve(curveMonotoneX);
@@ -109,6 +154,9 @@ export function LineChart({
 
   const ticks = tickIndices(n, Math.max(2, Math.floor(innerW / 90)));
   const [d0, d1] = y.domain() as [number, number];
+  const yTicks = log
+    ? y.ticks(4).filter((_, i, all) => all.length <= 6 || i % Math.ceil(all.length / 5) === 0)
+    : y.ticks(4);
 
   return (
     <div ref={ref} className="relative w-full" onPointerLeave={() => setCursor(null)}>
@@ -120,6 +168,21 @@ export function LineChart({
         role="presentation"
       >
         <g transform={`translate(${M.left},${M.top})`}>
+          {regions.map((r) => (
+            <g key={`${r.from}-${r.label}`}>
+              <rect
+                x={x(r.from)}
+                width={Math.max(1, x(r.to) - x(r.from))}
+                height={innerH}
+                fill={r.tone === 0 ? "rgb(var(--c-surface-2))" : "rgb(var(--c-surface))"}
+              />
+              {x(r.to) - x(r.from) > 70 && (
+                <text className="chart-text" x={x(r.from) + 4} y={innerH - 6}>
+                  {r.label}
+                </text>
+              )}
+            </g>
+          ))}
           {zones.map((z) => {
             const top = y(Math.min(z.to, d1));
             const bottom = y(Math.max(z.from, d0));
@@ -133,7 +196,7 @@ export function LineChart({
               </g>
             );
           })}
-          {y.ticks(4).map((t) => (
+          {yTicks.map((t) => (
             <g key={t} transform={`translate(0,${y(t)})`}>
               <line className="chart-grid" x2={innerW} />
               <text className="chart-text" x={-6} dy="0.32em" textAnchor="end">
@@ -142,7 +205,7 @@ export function LineChart({
             </g>
           ))}
           {band && <path d={bandPath} fill={band.color} fillOpacity={0.16} />}
-          {annotations.map((a) => (
+          {annotations.map((a, ai) => (
             <g key={`${a.index}-${a.label}`} transform={`translate(${x(a.index)},0)`}>
               <line y2={innerH} stroke="rgb(var(--c-line))" strokeWidth={1} />
               <rect
@@ -150,11 +213,16 @@ export function LineChart({
                 y={-1}
                 width={6}
                 height={6}
-                fill="rgb(var(--c-accent))"
+                fill={a.kind === "retire" ? "rgb(var(--c-surface))" : "rgb(var(--c-accent))"}
                 stroke="rgb(var(--c-ink))"
-                strokeWidth={0.8}
+                strokeWidth={a.kind === "retire" ? 1.5 : 0.8}
               />
-              <text className="chart-text" x={8} y={6}>
+              <text
+                className="chart-text"
+                x={x(a.index) > innerW - 140 ? -4 : 8}
+                y={6 + (ai % 4) * 12}
+                textAnchor={x(a.index) > innerW - 140 ? "end" : "start"}
+              >
                 {a.label}
               </text>
             </g>
@@ -177,10 +245,41 @@ export function LineChart({
               />
             );
           })}
+          {baseline !== undefined && (
+            <line
+              x2={innerW}
+              y1={y(baseline)}
+              y2={y(baseline)}
+              stroke="rgb(var(--c-ink))"
+              strokeWidth={1}
+            />
+          )}
+          {points.map((p) => {
+            const cx = x(p.index);
+            const cy = y(p.value);
+            if (!Number.isFinite(cy)) return null;
+            const d =
+              p.direction === "up"
+                ? `M${cx},${cy - 7}L${cx + 6},${cy + 4}L${cx - 6},${cy + 4}Z`
+                : `M${cx},${cy + 7}L${cx + 6},${cy - 4}L${cx - 6},${cy - 4}Z`;
+            return (
+              <g key={`${p.index}-${p.label}`}>
+                <path
+                  d={d}
+                  fill="rgb(var(--c-flare))"
+                  stroke="rgb(var(--c-surface))"
+                  strokeWidth={2}
+                  paintOrder="stroke"
+                >
+                  <title>{p.label}</title>
+                </path>
+              </g>
+            );
+          })}
           <line className="chart-axis" y1={innerH} y2={innerH} x2={innerW} />
           {ticks.map((t) => (
             <text key={t} className="chart-text" x={x(t)} y={innerH + 16} textAnchor="middle">
-              {dates[t] ? fmtDay(parseDay(dates[t])) : ""}
+              {labelAt(t)}
             </text>
           ))}
           {cursor !== null && (
@@ -193,8 +292,8 @@ export function LineChart({
                 strokeWidth={1}
               />
               {series.map((s) => {
-                const v = s.values[cursor];
-                return v == null ? null : (
+                const v = s.values[cursor] ?? null;
+                return v == null || !defined(v) ? null : (
                   <circle
                     key={s.key}
                     cx={x(cursor)}
@@ -222,20 +321,27 @@ export function LineChart({
           />
         </g>
       </svg>
-      {cursor !== null && dates[cursor] && (
+      {cursor !== null && dates[cursor] !== undefined && (
         <ChartTooltip
           x={M.left + x(cursor)}
           y={M.top}
           width={width}
-          title={fmtFullDay(parseDay(dates[cursor] ?? ""))}
+          title={xLabel ? xLabel(cursor) : fmtFullDay(parseDay(dates[cursor] ?? ""))}
           rows={[
             ...series
-              .filter((s) => s.values[cursor] != null)
+              .filter((s) => defined(s.values[cursor] ?? null))
               .map((s) => ({
                 key: s.key,
                 label: s.label,
                 value: yFormat(s.values[cursor] ?? 0),
                 color: s.color,
+              })),
+            ...points
+              .filter((p) => p.index === cursor)
+              .map((p) => ({
+                key: `pt-${p.label}`,
+                label: p.label,
+                value: p.direction === "up" ? "▲" : "▼",
               })),
             ...(band && band.lower[cursor] != null
               ? [

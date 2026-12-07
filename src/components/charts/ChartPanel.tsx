@@ -77,6 +77,7 @@ export function ChartPanel({
   className,
   testId,
   legend,
+  citations,
 }: {
   title: string;
   subtitle?: ReactNode;
@@ -89,11 +90,15 @@ export function ChartPanel({
   className?: string;
   testId?: string;
   legend?: ReactNode;
+  /** Citation lines to show instead of the OpenRouter one (e.g. both sources, or company sources). */
+  citations?: readonly string[];
 }) {
   const id = useId();
   const [asTable, setAsTable] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const cite = useCitation();
+  const defaultCite = useCitation();
+  const cites = citations && citations.length > 0 ? citations : [defaultCite];
+  const cite = cites.join(" ");
   const filename = slugifyFilename(title);
 
   const findSvg = (): SVGSVGElement | null =>
@@ -107,7 +112,7 @@ export function ChartPanel({
 
   const exportCsv = () =>
     downloadBlob(
-      new Blob([toCsv(table, [cite, ...notes])], { type: "text/csv;charset=utf-8" }),
+      new Blob([toCsv(table, [...cites, ...notes])], { type: "text/csv;charset=utf-8" }),
       `${filename}.csv`,
     );
   const exportSvg = () => {
@@ -206,7 +211,11 @@ export function ChartPanel({
         {asTable && <DataTable table={table} caption={title} />}
       </div>
       <div className="mt-3 space-y-1 border-t border-line/25 pt-2.5 font-mono text-[11px] leading-relaxed text-muted">
-        <p data-testid="citation">{cite}</p>
+        {cites.map((line) => (
+          <p key={line} data-testid="citation">
+            {line}
+          </p>
+        ))}
         {notes.map((note) => (
           <p key={note}>{note}</p>
         ))}

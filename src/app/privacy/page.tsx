@@ -31,7 +31,10 @@ export default function PrivacyPage() {
           <ul>
             <li>
               <strong>This site</strong>: pages and the daily rankings snapshot (
-              <code>/data/rankings.json</code>).
+              <code>/data/rankings.json</code>), plus the Vercel AI Gateway snapshots (
+              <code>/data/vercel-labs.json</code>, <code>/data/vercel-models.json</code>) on the
+              Sources page. Those are copied here when the data refreshes, so your browser never
+              contacts vercel.com.
             </li>
             <li>
               <strong>openrouter.ai</strong>: the public model list and prices, looked up live once

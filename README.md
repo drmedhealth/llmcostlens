@@ -20,8 +20,25 @@ Open data from OpenRouter, honest statistics, 3D views, and no server. Bring you
   tokens. Spend = tokens × (p × prompt + (1 − p) × completion), with p on a slider (default 0.8).
 - **Terrain** (`/terrain`): explorable 3D bar terrain (orbit, keyboard, presets, time scrubber,
   company filter) with a heatmap alternative.
-- **Disclosures** (`/disclosures`): verified public statements from companies, each with its
-  scope and source, normalised to tokens per day, never mixed into the OpenRouter series.
+- **Compare** (`/compare?m=a,b,c`): 2 to 4 models side by side. Indexed growth (launch = 100),
+  share and rank over time, live prices, 7-day averages, 28-day growth with a seeded
+  moving-block bootstrap 90% interval and a deterministic verdict.
+- **Lifecycle** (`/lifecycle`): every model is New, Rising, Sunsetting, Retired or Stable by
+  tested rules that recompute on each refresh. Feeds, a swimlane timeline and launch/retire
+  markers on the trend chart. Badges (icon + text) also appear in the models table, the
+  leaderboard and model detail.
+- **Insights** (`/insights`): robust anomalies (rolling median + MAD z-score, |z| > 3.5),
+  changepoints (binary segmentation with a BIC penalty) as regime shading, a growth
+  decomposition waterfall, launch-month cohorts, and HHI / top-1 / top-3 / Gini over time.
+- **Sources** (`/sources`): OpenRouter vs Vercel AI Gateway share by company, divergence in
+  percentage points, daily Spearman ρ with its trend, and spend vs token share on Vercel.
+  Different marketplaces, different customers: gaps describe customer bases, not truth.
+- **Disclosures** (`/disclosures`): verified official statements from companies, each with its
+  scope and source, normalised to tokens per day on a log timeline that never joins scopes,
+  never mixed into the OpenRouter series. Share-of-traffic figures sit in their own section and
+  analyst estimates are listed separately as "not official".
+- **Shareable views**: the window, company filter, variant merge and selected models live in
+  the URL on every dashboard route, with a **Copy link** button.
 - **Analyst** (`/analyst`): a numeric summary computed in code; your own AI key only narrates it
   (streaming), with suggested questions.
 - Every chart has an accessible name, **View as table**, keyboard tooltips, a legend that is not
@@ -53,15 +70,24 @@ OpenRouter allows **500 Data API requests a day per account**, shared with the d
 
 ## Data sources and licences
 
-| Data                       | Source                               | Licence / handling                                                            |
-| -------------------------- | ------------------------------------ | ----------------------------------------------------------------------------- |
-| Daily tokens by model      | OpenRouter rankings Data API         | **CC BY 4.0**. Stored in `public/data/rankings.json` with its `meta` block.   |
-| Model names, dates, prices | OpenRouter `/api/v1/models`          | Looked up live by each browser and **not redistributed** (OpenRouter Terms).  |
-| Official disclosures       | Company statements, linked per entry | Quoted with source links; `src/data/disclosures.json`, verified entries only. |
+| Data                       | Source                               | Licence / handling                                                                |
+| -------------------------- | ------------------------------------ | --------------------------------------------------------------------------------- |
+| Daily tokens by model      | OpenRouter rankings Data API         | **CC BY 4.0**. Stored in `public/data/rankings.json` with its `meta` block.       |
+| Model names, dates, prices | OpenRouter `/api/v1/models`          | Looked up live by each browser and **not redistributed** (OpenRouter Terms).      |
+| Daily share by lab / model | Vercel AI Gateway leaderboards       | **CC BY 4.0**. Committed in `public/data/vercel-{labs,models}.json`, with notice. |
+| Official disclosures       | Company statements, linked per entry | Quoted with source links; `src/data/disclosures.json`, `kind` official/estimate.  |
 
 Wherever data is shown or exported this citation appears:
 
 > Source: OpenRouter (openrouter.ai/rankings), as of `<meta.as_of>`. Licensed under CC BY 4.0.
+
+and wherever Vercel data appears:
+
+> © 2026 Vercel. "AI Gateway Leaderboard Data" is licensed under CC BY 4.0.
+> https://creativecommons.org/licenses/by/4.0/
+
+The Vercel export cannot be read from a browser, so it is fetched at build/refresh time only;
+the browser never contacts vercel.com and the CSP is unchanged.
 
 Until the first real snapshot is published, the site ships **synthetic sample data**
 (`npm run data:sample`, `meta.sample: true`) and shows a "Sample data, not real usage" banner.
@@ -102,11 +128,13 @@ npm run lint && npm run typecheck && npm run format:check && npm test && npm run
 ```bash
 OPENROUTER_API_KEY=sk-or-... npm run data:fetch   # refreshes public/data/rankings.json
 npm run data:sample                                # regenerates the synthetic sample
+node scripts/fetch-vercel.mjs                      # refreshes public/data/vercel-*.json (no key)
 ```
 
 The **Refresh data** workflow (`.github/workflows/refresh-data.yml`) runs daily at 03:17 UTC and
 on demand. Add the repository secret **`OPENROUTER_DATA_KEY`** (an OpenRouter API key); without
-it the job skips with a notice. It commits only when the data changed.
+it the OpenRouter step skips with a notice. The Vercel step needs no key and runs every day
+regardless. It commits only when the data changed.
 
 ## Deploy
 

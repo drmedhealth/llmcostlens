@@ -36,7 +36,7 @@ export function Header() {
       <div className="container-page flex h-14 items-center gap-3">
         <Link
           href="/"
-          className="mr-auto rounded-xs no-underline xl:mr-4"
+          className="mr-auto rounded-xs no-underline xl:mr-2 2xl:mr-4"
           aria-label={`${SITE.name} home`}
           onClick={() => setOpen(false)}
         >
@@ -53,7 +53,7 @@ export function Header() {
                     href={item.href}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "relative block px-2.5 py-4 font-mono text-[12.5px] tracking-wide no-underline transition-colors",
+                      "relative block px-1.5 py-4 font-mono text-[12px] tracking-wide no-underline transition-colors 2xl:px-2.5 2xl:text-[12.5px]",
                       active ? "text-ink" : "text-muted hover:text-ink",
                     )}
                   >
@@ -76,13 +76,13 @@ export function Header() {
           <DataStatusBadge />
           <Link href="/support" className="btn-outline hidden btn-sm sm:inline-flex">
             <Heart aria-hidden className="size-3.5 text-flare" />
-            Support
+            <span className="xl:sr-only 2xl:not-sr-only">Support</span>
           </Link>
           <a
             href={SITE.repoUrl}
             target="_blank"
             rel="noreferrer"
-            className="btn-outline hidden btn-sm md:inline-flex"
+            className="btn-outline hidden btn-sm md:inline-flex xl:hidden 2xl:inline-flex"
           >
             <GithubMark />
             <Star aria-hidden className="size-3.5" />
