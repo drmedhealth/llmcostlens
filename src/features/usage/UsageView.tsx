@@ -354,8 +354,10 @@ function Results({
       list: perM(m.match ? listPrice(m.match, promptShare) : null),
     })),
   };
-  const bestSaving = suggestions.reduce(
-    (a, s) => a + Math.max(0, ...s.alternatives.map((x) => x.monthlySaving)),
+  // Headline uses each model's FIRST pick (the closest step down, likeliest to hold quality),
+  // not the biggest saving, which would assume the largest quality drop.
+  const closestSaving = suggestions.reduce(
+    (a, s) => a + (s.alternatives[0]?.monthlySaving ?? 0),
     0,
   );
 
@@ -401,9 +403,9 @@ function Results({
             Possible saving
           </dt>
           <dd className="num font-display text-2xl font-semibold" data-testid="usage-saving">
-            {suggestions.length ? `${usd(bestSaving)}/mo` : "–"}
+            {suggestions.length ? `${usd(closestSaving)}/mo` : "–"}
           </dd>
-          <dd className="font-mono text-[11px] text-muted">if the cheaper picks hold up</dd>
+          <dd className="font-mono text-[11px] text-muted">with the closest cheaper picks</dd>
         </div>
       </dl>
 
