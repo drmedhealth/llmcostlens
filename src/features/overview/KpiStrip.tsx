@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 
+import { lockedCompact, lockedInteger, lockedUsd } from "@/components/motion/countFormat";
 import { CountUp } from "@/components/motion/Motion";
 import { compact, pct, signedPct, usd } from "@/lib/analytics/format";
 import type { Kpis } from "@/lib/analytics/insights";
@@ -65,10 +66,18 @@ export function KpiStrip({ kpis, pricing }: { kpis: Kpis; pricing: boolean }) {
         accent
         sub={<span>{kpis.windowDays} days in window</span>}
       >
-        <CountUp value={kpis.windowTokens} format={compact} />
+        <CountUp
+          value={kpis.windowTokens}
+          format={compact}
+          tweenFormat={lockedCompact(kpis.windowTokens)}
+        />
       </Tile>
       <Tile label="Latest day" sub={<Delta value={kpis.dayOverDay} label="DoD" />}>
-        <CountUp value={kpis.latestTokens} format={compact} />
+        <CountUp
+          value={kpis.latestTokens}
+          format={compact}
+          tweenFormat={lockedCompact(kpis.latestTokens)}
+        />
       </Tile>
       <Tile label="7-day total" sub={<Delta value={kpis.monthOverMonth} label="MoM (30d)" />}>
         <span
@@ -85,13 +94,17 @@ export function KpiStrip({ kpis, pricing }: { kpis: Kpis; pricing: boolean }) {
         <span className="text-lg sm:text-xl">{kpis.topModel?.model.name ?? "–"}</span>
       </Tile>
       <Tile label="Concentration (HHI)" sub={hhiBand(kpis.hhi)}>
-        <CountUp value={kpis.hhi} format={(v) => Math.round(v).toLocaleString("en-US")} />
+        <CountUp value={kpis.hhi} format={lockedInteger} />
       </Tile>
       <Tile
         label="Est. spend at list"
         sub={pricing ? `${pct(kpis.pricedShare, 0)} of tokens priced` : "pricing unavailable"}
       >
-        {pricing ? <CountUp value={kpis.estSpend} format={usd} /> : "–"}
+        {pricing ? (
+          <CountUp value={kpis.estSpend} format={usd} tweenFormat={lockedUsd(kpis.estSpend)} />
+        ) : (
+          "–"
+        )}
       </Tile>
     </dl>
   );

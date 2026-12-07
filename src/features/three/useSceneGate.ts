@@ -5,6 +5,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { useSettingsStore } from "@/stores/settingsStore";
 
+import { qualityProfile } from "./quality";
+
 let webglCache: boolean | null = null;
 function hasWebGL(): boolean {
   if (webglCache !== null) return webglCache;
@@ -19,9 +21,10 @@ function hasWebGL(): boolean {
 const noop = () => () => {};
 
 /**
- * Whether to mount 3D, and whether it may animate right now. 3D is off under reduced motion,
- * with the Settings switch off, or without WebGL. Rendering pauses when the canvas is offscreen
- * or the tab is hidden.
+ * Whether to mount 3D, and whether it may render right now. 3D is off under reduced motion,
+ * with the Settings switch off, or without WebGL. Rendering stops (frameloop "never") when the
+ * canvas is offscreen or the tab is hidden. `profile` turns the quality setting into dpr,
+ * shadows, particle counts and mesh sizes.
  */
 export function useSceneGate<T extends HTMLElement>() {
   const ref = useRef<T>(null);
@@ -47,5 +50,12 @@ export function useSceneGate<T extends HTMLElement>() {
   }, []);
 
   const use3d = webgl && quality !== "off" && !reduce;
-  return { ref, use3d, running: use3d && visible && tabVisible, quality, reduce: Boolean(reduce) };
+  return {
+    ref,
+    use3d,
+    running: use3d && visible && tabVisible,
+    quality,
+    profile: qualityProfile(quality),
+    reduce: Boolean(reduce),
+  };
 }

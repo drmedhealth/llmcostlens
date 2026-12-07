@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { PageEnter } from "@/components/motion/Motion";
 import { SampleBanner } from "@/features/data/SampleBanner";
 
 import { Footer } from "./Footer";
@@ -17,7 +18,7 @@ export function PageShell({ children }: { children: ReactNode }) {
       <Header />
       <SampleBanner />
       <main id="main" tabIndex={-1} className="outline-none">
-        {children}
+        <PageEnter>{children}</PageEnter>
       </main>
       <Footer />
     </>

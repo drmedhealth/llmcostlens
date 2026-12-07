@@ -387,6 +387,62 @@
   }
 }
 
+/* ---------------------------------------------------------------------------------------
+ * Motion. Shared entrances and 3D overlay chrome. Every rule here is stilled under
+ * prefers-reduced-motion (the global rule above shortens all animations; these go further and
+ * remove them so nothing is left mid-transform).
+ * ------------------------------------------------------------------------------------- */
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes live-ring {
+  0% {
+    transform: scale(0.6);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.8);
+    opacity: 0;
+  }
+}
+
+@layer components {
+  .page-enter {
+    animation: page-enter 0.5s var(--ease-out-expo) both;
+  }
+
+  /* Labels drawn over WebGL scenes (drei <Html>): text tokens on a solid surface chip. */
+  .scene-label {
+    @apply pointer-events-none rounded-xs bg-surface/85 px-1 py-px font-mono text-[10px] leading-tight whitespace-nowrap text-muted select-none;
+  }
+  .scene-label-strong {
+    @apply pointer-events-none rounded-xs bg-surface/85 px-1 py-px font-mono text-[10px] leading-tight font-semibold whitespace-nowrap text-ink select-none;
+  }
+  /* Readouts and overlays on top of a canvas. */
+  .scene-readout {
+    @apply rounded-xs border border-ink/70 bg-surface px-2.5 py-1.5 font-mono text-[11px] text-ink;
+  }
+  .live-ring {
+    animation: live-ring 1.4s var(--ease-out-expo) 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-enter,
+  .ticker-tape,
+  .live-ring {
+    animation: none !important;
+    transform: none !important;
+  }
+}
+
 @media print {
   .no-print {
     display: none !important;

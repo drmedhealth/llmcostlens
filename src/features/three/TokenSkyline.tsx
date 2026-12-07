@@ -1,22 +1,25 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useMemo, useState } from "react";
 
-import { compact } from "@/lib/analytics/format";
+import { compact, longDate } from "@/lib/analytics/format";
 import { companyColor } from "@/lib/viz/palette";
+import { useDataStore } from "@/stores/dataStore";
 
 import { logHeights, rowColors, type BarGrid } from "./grid";
+import { SceneBoundary } from "./SceneBoundary";
 import { useSceneGate } from "./useSceneGate";
 
 // three.js stays out of the first-load bundle: it loads only when 3D is allowed.
-const SkylineScene = dynamic(() => import("./BarFieldScene").then((m) => m.SkylineScene), {
+const HeroScene = dynamic(() => import("./scene/HeroScene"), {
   ssr: false,
   loading: () => <div className="skeleton absolute inset-8" />,
 });
 
-/** Static 2D stand-in: the same grid as a flat column skyline (reduced motion / 3D off). */
+/** Static 2D stand-in: the same grid as a flat column skyline (reduced motion / 3D off / lost). */
 export function SkylineFallback({ grid }: { grid: BarGrid }) {
   const heights = logHeights(grid.values);
   const cols = grid.dates.length;
@@ -55,53 +58,81 @@ export function SkylineFallback({ grid }: { grid: BarGrid }) {
 }
 
 /**
- * "Token Skyline": instanced 3D bar terrain of the last 30 days x top models, height = log
- * tokens, company colours, slow orbit and a hover readout. Decorative (aria-hidden): the same
- * numbers are in the leaderboard and its table view.
+ * "Token Skyline": instanced 3D bars of the last 30 days x top models, height = log tokens,
+ * company colours. A dolly-in intro raises the days one by one; hovering reads a bar out and
+ * clicking opens that model. When fresh data lands a pulse runs across the newest day.
+ * Decorative (aria-hidden): the same numbers are in the leaderboard and its table view.
+ * Falls back to the 2D skyline under reduced motion, with 3D off, or if WebGL is lost.
  */
 export function TokenSkyline({ grid }: { grid: BarGrid }) {
-  const { ref, use3d, running, quality } = useSceneGate<HTMLDivElement>();
+  const { ref, use3d, running, profile } = useSceneGate<HTMLDivElement>();
   const { resolvedTheme } = useTheme();
+  const router = useRouter();
   const dark = resolvedTheme === "dark";
+  const pulseKey = useDataStore((s) => s.fetchedAt);
   const [hover, setHover] = useState<{ row: number; col: number } | null>(null);
+  const [lost, setLost] = useState(false);
+  const [settled, setSettled] = useState(false);
   const sized = useMemo<BarGrid>(() => {
-    const keep = quality === "low" ? 8 : grid.rows.length;
+    const keep = Math.min(grid.rows.length, profile.heroRows);
     return {
       rows: grid.rows.slice(0, keep),
       dates: grid.dates,
       values: grid.values.slice(0, keep),
     };
-  }, [grid, quality]);
+  }, [grid, profile.heroRows]);
   const heights = useMemo(() => logHeights(sized.values), [sized]);
   const colors = useMemo(() => rowColors(sized, dark), [sized, dark]);
   const row = hover ? sized.rows[hover.row] : undefined;
+  const show3d = use3d && !lost;
+  const fallback = <SkylineFallback grid={sized} />;
 
   return (
     <div
       ref={ref}
-      className="relative h-full w-full"
+      className="relative h-full w-full overflow-hidden"
       aria-hidden="true"
       data-testid="token-skyline"
+      data-scene-state={show3d ? (settled ? "ready" : "loading") : "2d"}
+      style={{ cursor: row ? "pointer" : undefined }}
     >
-      {use3d ? (
-        <SkylineScene
-          heights={heights}
-          colors={colors}
-          onHover={setHover}
-          animate
-          dark={dark}
-          running={running}
-        />
+      {show3d ? (
+        <SceneBoundary fallback={fallback} onError={() => setLost(true)}>
+          <HeroScene
+            heights={heights}
+            colors={colors}
+            quality={profile}
+            dark={dark}
+            running={running}
+            pulseKey={pulseKey}
+            onHover={setHover}
+            onSelect={(cell) => {
+              const key = sized.rows[cell.row]?.key;
+              if (key) router.push(`/models?m=${encodeURIComponent(key)}`);
+            }}
+            onContextLost={() => setLost(true)}
+            onSettled={() => setSettled(true)}
+          />
+        </SceneBoundary>
       ) : (
-        <SkylineFallback grid={sized} />
+        fallback
       )}
-      {row && hover && (
-        <div className="pointer-events-none absolute top-3 left-3 rounded-xs border border-ink/70 bg-surface px-2.5 py-1.5 font-mono text-[11px]">
-          <span className="font-semibold text-ink">{row.label}</span>
-          <span className="text-muted"> · {sized.dates[hover.col]} · </span>
-          <span className="text-ink">
+      {show3d && row && hover && (
+        <div className="scene-readout pointer-events-none absolute top-3 left-3 max-w-[85%]">
+          <div className="flex items-center gap-1.5">
+            <span
+              className="inline-block size-2.5"
+              style={{ backgroundColor: companyColor(row.companyId) }}
+            />
+            <span className="truncate font-semibold">{row.label}</span>
+          </div>
+          <div className="text-muted">
+            {row.company} · {longDate(sized.dates[hover.col])}
+          </div>
+          <div className="num">
             {compact(sized.values[hover.row]?.[hover.col] ?? 0)} tokens
-          </span>
+            <span className="text-muted"> · click to open</span>
+          </div>
         </div>
       )}
     </div>
