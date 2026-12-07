@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `/my-usage`: a free, private personal spend tracker. Upload a usage CSV (OpenRouter,
+  OpenAI, Anthropic or any similar export; columns auto-detected and editable) for spend by
+  model and per day, a 30-day run rate, cheaper models to test with estimated savings, and
+  data-triggered cost tips. Optional one-off OpenRouter key spend check. Nothing is uploaded
+  or stored.
+
 - "1D · Latest day" window, now the default: the most recent complete UTC day, labelled with
   its US Eastern span (OpenRouter days run 7 PM to 7 PM EST). Trend charts keep a 30-day
   backdrop. Returning visitors move to the new default once.

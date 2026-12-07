@@ -474,7 +474,12 @@ export function SourcesView() {
           {error}
         </Notice>
       ) : !data ? (
-        <div className="skeleton h-72" aria-busy="true" aria-label="Loading Vercel data" />
+        <div
+          className="skeleton h-72"
+          role="status"
+          aria-busy="true"
+          aria-label="Loading Vercel data"
+        />
       ) : (
         <DataGate>{(ds) => <Sources ds={ds} data={data} />}</DataGate>
       )}

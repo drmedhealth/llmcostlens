@@ -49,6 +49,20 @@ export default function PrivacyPage() {
           </ul>
           <p>The Content Security Policy blocks connections to any other host.</p>
 
+          <h2>My usage (your own spend)</h2>
+          <ul>
+            <li>
+              A usage file you add on the My usage page is read and analysed inside your browser
+              tab. It is never uploaded, sent anywhere or stored; closing or reloading the tab
+              clears it.
+            </li>
+            <li>
+              The optional key check sends the key you type to <strong>openrouter.ai</strong> only,
+              once, to read that key&rsquo;s own spend totals. It is not saved, and the field clears
+              after each check.
+            </li>
+          </ul>
+
           <h2>Your keys</h2>
           <ul>
             <li>

@@ -44,6 +44,9 @@ services:
         source: /tasks
         destination: /tasks.html
       - type: rewrite
+        source: /my-usage
+        destination: /my-usage.html
+      - type: rewrite
         source: /sources
         destination: /sources.html
       - type: rewrite

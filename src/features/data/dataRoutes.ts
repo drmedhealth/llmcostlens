@@ -13,6 +13,7 @@ export const DATA_ROUTES = [
   "/lifecycle",
   "/insights",
   "/tasks",
+  "/my-usage",
   "/sources",
   "/terrain",
   "/analyst",
