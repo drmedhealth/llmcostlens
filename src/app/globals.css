@@ -1,0 +1,394 @@
+@import "tailwindcss";
+
+/* Class-based dark mode (driven by next-themes). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * LLMCostLens design system: "Quant observatory", an instrument-grade analytics terminal.
+ * Near-black ink canvas / warm graph-paper light mode, signal lime used as a FILL (dark text on
+ * it), laser cyan and flare orange as secondary signals. Hairline 1px borders, 2-4px radii,
+ * corner crop-mark ticks on panels, line/dot grid layers. No sticker shadows, no soft glows.
+ * SOLID COLOURS ONLY: every fill is a token; grids are SVG masks painted with a token.
+ * Tokens are "R G B" triplets so Tailwind opacity modifiers work (bg-accent/10).
+ * Text/background pairs are checked for WCAG 2.2 AA in both themes.
+ * Chart series colours live in src/lib/viz/palette.ts (validated with the dataviz validator).
+ */
+:root {
+  --c-canvas: 244 242 236; /* warm graph paper */
+  --c-surface: 251 250 247;
+  --c-surface-2: 236 233 225;
+  --c-ink: 17 20 24;
+  --c-muted: 87 92 99; /* 6.0:1 on canvas */
+  --c-line: 142 138 128;
+  --c-grid: 214 209 197;
+  --c-accent: 198 244 50; /* signal lime: fill only */
+  --c-accent-ink: 11 13 16; /* 15.2:1 on lime */
+  --c-accent-text: 74 100 0; /* lime family, readable as text: 6.5:1 */
+  --c-cyan: 10 110 148; /* 5.5:1 */
+  --c-flare: 168 60 0; /* 6.1:1 */
+  --c-flare-fill: 242 163 58;
+  --c-ok: 29 122 58;
+  --c-warn: 135 84 0;
+  --c-danger: 180 35 24;
+  --c-ok-soft: 222 240 222;
+  --c-warn-soft: 250 236 204;
+  --c-danger-soft: 250 224 220;
+  color-scheme: light;
+}
+
+.dark {
+  --c-canvas: 11 13 16; /* near-black ink */
+  --c-surface: 18 21 26;
+  --c-surface-2: 26 30 37;
+  --c-ink: 232 234 237;
+  --c-muted: 154 161 171; /* 7.0:1 on surface */
+  --c-line: 105 113 125;
+  --c-grid: 34 39 47;
+  --c-accent: 198 244 50;
+  --c-accent-ink: 11 13 16;
+  --c-accent-text: 198 244 50;
+  --c-cyan: 56 214 245;
+  --c-flare: 255 138 61;
+  --c-flare-fill: 242 163 58;
+  --c-ok: 74 222 128;
+  --c-warn: 251 191 36;
+  --c-danger: 255 122 107;
+  --c-ok-soft: 16 44 28;
+  --c-warn-soft: 50 38 10;
+  --c-danger-soft: 58 20 18;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-canvas: rgb(var(--c-canvas));
+  --color-surface: rgb(var(--c-surface));
+  --color-surface-2: rgb(var(--c-surface-2));
+  --color-ink: rgb(var(--c-ink));
+  --color-muted: rgb(var(--c-muted));
+  --color-line: rgb(var(--c-line));
+  --color-grid: rgb(var(--c-grid));
+  --color-accent: rgb(var(--c-accent));
+  --color-accent-ink: rgb(var(--c-accent-ink));
+  --color-accent-text: rgb(var(--c-accent-text));
+  --color-cyan: rgb(var(--c-cyan));
+  --color-flare: rgb(var(--c-flare));
+  --color-flare-fill: rgb(var(--c-flare-fill));
+  --color-ok: rgb(var(--c-ok));
+  --color-warn: rgb(var(--c-warn));
+  --color-danger: rgb(var(--c-danger));
+  --color-ok-soft: rgb(var(--c-ok-soft));
+  --color-warn-soft: rgb(var(--c-warn-soft));
+  --color-danger-soft: rgb(var(--c-danger-soft));
+
+  --font-display: var(--font-sora), "Sora", system-ui, sans-serif;
+  --font-sans:
+    var(--font-plex-sans), "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: var(--font-plex-mono), "IBM Plex Mono", ui-monospace, Menlo, monospace;
+
+  --radius-xs: 2px;
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --animate-ticker: ticker 70s linear infinite;
+  --animate-scan: scan 7s linear infinite;
+  --animate-pulse-dot: pulse-dot 1.6s ease-out infinite;
+  --animate-blink: blink 1s step-end infinite;
+  --animate-shimmer: shimmer 1.6s ease-in-out infinite;
+
+  @keyframes ticker {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(-50%);
+    }
+  }
+  @keyframes scan {
+    from {
+      transform: translateY(-100%);
+    }
+    to {
+      transform: translateY(1400%);
+    }
+  }
+  @keyframes pulse-dot {
+    0% {
+      transform: scale(1);
+      opacity: 0.9;
+    }
+    100% {
+      transform: scale(2.6);
+      opacity: 0;
+    }
+  }
+  @keyframes blink {
+    50% {
+      opacity: 0;
+    }
+  }
+  @keyframes shimmer {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(100%);
+    }
+  }
+}
+
+/* Shape-only masks for flat grids: paint a token colour and mask it (no colour blends). */
+:root {
+  --grid-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M24 0.5H0.5V24' fill='none' stroke='black' stroke-width='1'/%3E%3C/svg%3E");
+  --dot-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Ccircle cx='8' cy='8' r='0.9'/%3E%3C/svg%3E");
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+    scroll-padding-top: 5rem;
+  }
+  body {
+    @apply bg-canvas font-sans text-ink antialiased;
+    font-size: 15px;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-display font-semibold tracking-tight;
+    line-height: 1.12;
+    letter-spacing: -0.02em;
+  }
+  a {
+    @apply text-cyan underline-offset-4;
+  }
+  ::selection {
+    @apply bg-accent text-accent-ink;
+  }
+  :focus-visible {
+    outline: 2px solid rgb(var(--c-cyan));
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+  .dark :focus-visible {
+    outline-color: rgb(var(--c-accent));
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--c-line) / 0.6) transparent;
+  }
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* Buttons are utilities so variants compose (Tailwind 4). */
+@utility btn {
+  @apply relative inline-flex items-center justify-center gap-2 rounded-sm border px-4 py-2 text-sm leading-none font-semibold whitespace-nowrap no-underline select-none;
+  @apply transition-[background-color,border-color,color,transform] duration-150 ease-out-expo active:translate-y-px;
+  @apply disabled:pointer-events-none disabled:opacity-50;
+}
+@utility btn-sm {
+  @apply px-2.5 py-1.5 text-xs;
+}
+@utility btn-lg {
+  @apply px-5 py-3 text-base;
+}
+/* Lime is a fill: always dark ink on it (15:1). */
+@utility btn-accent {
+  @apply btn border-accent bg-accent text-accent-ink hover:border-ink;
+}
+@utility btn-outline {
+  @apply btn border-line/60 bg-surface text-ink hover:border-ink;
+}
+@utility btn-ghost {
+  @apply btn border-transparent bg-transparent text-ink hover:border-line/50;
+}
+
+@layer components {
+  .container-page {
+    @apply mx-auto w-full max-w-[1320px] px-4 sm:px-6;
+  }
+
+  /* Instrument panel: hairline border, tiny radius, two crop-mark ticks. */
+  .panel {
+    @apply relative rounded-sm border border-line/35 bg-surface;
+  }
+  .panel::before,
+  .panel::after {
+    content: "";
+    position: absolute;
+    width: 9px;
+    height: 9px;
+    pointer-events: none;
+  }
+  .panel::before {
+    top: -1px;
+    left: -1px;
+    border-top: 2px solid rgb(var(--c-ink));
+    border-left: 2px solid rgb(var(--c-ink));
+  }
+  .panel::after {
+    right: -1px;
+    bottom: -1px;
+    border-right: 2px solid rgb(var(--c-ink));
+    border-bottom: 2px solid rgb(var(--c-ink));
+  }
+
+  .grid-layer {
+    pointer-events: none;
+    background-color: currentColor;
+    -webkit-mask-image: var(--grid-mask);
+    mask-image: var(--grid-mask);
+    -webkit-mask-size: 24px 24px;
+    mask-size: 24px 24px;
+  }
+  .dot-layer {
+    pointer-events: none;
+    background-color: currentColor;
+    -webkit-mask-image: var(--dot-mask);
+    mask-image: var(--dot-mask);
+    -webkit-mask-size: 16px 16px;
+    mask-size: 16px 16px;
+  }
+
+  /* Typography */
+  .eyebrow {
+    @apply inline-flex items-center gap-2 font-mono text-[11px] font-medium tracking-[0.16em] text-muted uppercase;
+  }
+  .eyebrow::before {
+    content: "";
+    @apply inline-block size-2 bg-accent outline-1 outline-ink/70 outline-solid;
+  }
+  .num {
+    @apply font-mono tabular-nums;
+  }
+  .section-title {
+    @apply font-display text-2xl font-semibold tracking-tight text-ink sm:text-3xl;
+  }
+  .section-sub {
+    @apply mt-2 max-w-3xl text-[15px] leading-relaxed text-muted;
+  }
+  .kbd {
+    @apply inline-flex min-w-[1.4rem] items-center justify-center rounded-xs border border-line/60 bg-surface-2 px-1.5 py-px font-mono text-[11px] text-muted;
+  }
+
+  /* Forms */
+  .input {
+    @apply w-full rounded-sm border border-line/60 bg-surface px-3 py-2 text-ink transition duration-150;
+    @apply placeholder:text-muted hover:border-ink/60 focus:border-cyan focus:outline-none;
+  }
+  .label {
+    @apply mb-1.5 block font-mono text-xs tracking-wider text-muted uppercase;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-xs border border-line/50 bg-surface px-2 py-1 font-mono text-xs text-ink;
+  }
+
+  /* Data table used for every "View as table" alternative. */
+  .data-table {
+    @apply w-full border-collapse text-sm;
+  }
+  .data-table th {
+    @apply sticky top-0 border-b border-line/50 bg-surface-2 px-3 py-2 text-left font-mono text-[11px] font-medium tracking-wider text-muted uppercase;
+  }
+  .data-table td {
+    @apply border-b border-line/20 px-3 py-1.5 align-middle;
+  }
+  .data-table td.n,
+  .data-table th.n {
+    @apply text-right font-mono tabular-nums;
+  }
+  .data-table tbody tr:hover {
+    @apply bg-surface-2;
+  }
+
+  /* Prose for methodology and legal pages */
+  .prose-page {
+    @apply max-w-3xl text-[15.5px] leading-relaxed text-ink;
+  }
+  .prose-page h2 {
+    @apply mt-10 mb-3 text-2xl;
+  }
+  .prose-page h3 {
+    @apply mt-6 mb-2 text-lg;
+  }
+  .prose-page p {
+    @apply mb-4 text-ink/90;
+  }
+  .prose-page ul {
+    @apply mb-4 list-disc space-y-1.5 pl-5;
+  }
+  .prose-page ol {
+    @apply mb-4 list-decimal space-y-1.5 pl-5;
+  }
+  .prose-page a {
+    @apply underline;
+  }
+  .prose-page code {
+    @apply rounded-xs bg-surface-2 px-1.5 py-0.5 font-mono text-[0.88em];
+  }
+
+  .skeleton {
+    @apply relative overflow-hidden rounded-xs bg-ink/[0.06];
+  }
+  .skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background-color: rgb(var(--c-surface) / 0.6);
+    animation: var(--animate-shimmer);
+  }
+
+  /* Chart text and chrome (SVG). Text uses text tokens, never the series colour. */
+  .chart-text {
+    fill: rgb(var(--c-muted));
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+  }
+  .chart-label {
+    fill: rgb(var(--c-ink));
+    font-family: var(--font-sans);
+    font-size: 11.5px;
+  }
+  .chart-grid {
+    stroke: rgb(var(--c-grid));
+    stroke-width: 1;
+    shape-rendering: crispEdges;
+  }
+  .chart-axis {
+    stroke: rgb(var(--c-line));
+    stroke-width: 1;
+    shape-rendering: crispEdges;
+  }
+  .chart-surface {
+    fill: rgb(var(--c-surface));
+  }
+  .chart-mark {
+    outline: none;
+  }
+  .chart-mark:focus-visible {
+    stroke: rgb(var(--c-ink));
+    stroke-width: 2;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}

@@ -1,0 +1,17 @@
+[
+  {
+    "id": "google-io-2026-monthly-tokens",
+    "company": "Google",
+    "date": "2026-05-19",
+    "value": 3200000000000000,
+    "unit": "tokens",
+    "period": "per_month",
+    "as_stated": "Over 3.2 quadrillion tokens per month",
+    "scope": "unknown",
+    "speaker": "Sundar Pichai",
+    "venue": "Google I/O 2026 keynote",
+    "source_url": "https://www.shacknews.com/article/149205/google-3-2-quadrillion-monthly-ai-tokens",
+    "verified": true,
+    "notes": "Reported by Shacknews from the I/O keynote. The report does not say whether the figure covers consumer products, the API or both."
+  }
+]

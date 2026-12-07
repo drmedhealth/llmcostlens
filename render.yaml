@@ -1,0 +1,104 @@
+# Render Blueprint: deploys LLMCostLens as a free Static Site.
+# https://render.com/docs/blueprint-spec
+#
+# LLMCostLens is a static export (Next.js `output: "export"` -> ./out). Each page is emitted as
+# <route>.html; the rewrites below serve them at clean URLs (one per route in
+# src/lib/config/routes.ts, checked by a unit test). Next.js also emits 404.html, which Render
+# serves for unknown paths.
+services:
+  - type: web
+    name: llmcostlens
+    runtime: static
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./out
+    pullRequestPreviewsEnabled: true
+    domains:
+      - llmcostlens.com
+      - www.llmcostlens.com
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Public URL for canonical/OpenGraph/sitemap links. Production builds never use localhost.
+      - key: NEXT_PUBLIC_SITE_URL
+        value: https://llmcostlens.com
+    routes:
+      - type: rewrite
+        source: /models
+        destination: /models.html
+      - type: rewrite
+        source: /companies
+        destination: /companies.html
+      - type: rewrite
+        source: /cost
+        destination: /cost.html
+      - type: rewrite
+        source: /terrain
+        destination: /terrain.html
+      - type: rewrite
+        source: /disclosures
+        destination: /disclosures.html
+      - type: rewrite
+        source: /methodology
+        destination: /methodology.html
+      - type: rewrite
+        source: /analyst
+        destination: /analyst.html
+      - type: rewrite
+        source: /settings
+        destination: /settings.html
+      - type: rewrite
+        source: /support
+        destination: /support.html
+      - type: rewrite
+        source: /privacy
+        destination: /privacy.html
+      - type: rewrite
+        source: /terms
+        destination: /terms.html
+    headers:
+      # Security headers -----------------------------------------------------------------
+      - path: /*
+        name: Content-Security-Policy
+        # connect-src: OpenRouter (rankings Data API, public models list, AI) and every AI
+        # provider the analyst can call directly from the browser (BYOK), plus a local Ollama.
+        # Keep in sync with SECURITY.md and the privacy page.
+        value: >-
+          default-src 'self';
+          script-src 'self' 'unsafe-inline';
+          style-src 'self' 'unsafe-inline';
+          img-src 'self' data: blob:;
+          font-src 'self';
+          connect-src 'self' https://openrouter.ai https://api.anthropic.com https://api.openai.com https://generativelanguage.googleapis.com http://localhost:11434 http://127.0.0.1:11434;
+          worker-src 'self' blob:;
+          object-src 'none';
+          base-uri 'self';
+          form-action 'self';
+          frame-ancestors 'none'
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: Permissions-Policy
+        value: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+      - path: /*
+        name: Strict-Transport-Security
+        value: max-age=63072000; includeSubDomains
+      - path: /*
+        name: Cross-Origin-Opener-Policy
+        value: same-origin
+      # Caching ---------------------------------------------------------------------------
+      - path: /_next/static/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+      - path: /data/*
+        name: Cache-Control
+        value: public, max-age=0, must-revalidate
+      - path: /manifest.webmanifest
+        name: Content-Type
+        value: application/manifest+json

@@ -1,0 +1,62 @@
+name: Refresh data
+
+# Daily refresh of public/data/rankings.json from OpenRouter's rankings Data API (CC BY 4.0).
+# Only the rankings are stored. OpenRouter's model catalogue (names, prices) is looked up live
+# by browsers and is never committed here.
+# Needs the repository secret OPENROUTER_DATA_KEY. Without it the job skips with a notice.
+# Uses 1 Data API request per run (OpenRouter allows 500 a day per account).
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-data
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Fetch rankings snapshot
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check for the data key
+        id: key
+        env:
+          OPENROUTER_DATA_KEY: ${{ secrets.OPENROUTER_DATA_KEY }}
+        run: |
+          if [ -z "$OPENROUTER_DATA_KEY" ]; then
+            echo "::notice title=Data refresh skipped::Add the OPENROUTER_DATA_KEY repository secret to refresh rankings.json."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.key.outputs.present == 'true'
+        uses: actions/checkout@v4
+      - if: steps.key.outputs.present == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.key.outputs.present == 'true'
+        run: npm ci
+      - if: steps.key.outputs.present == 'true'
+        name: Fetch rankings
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_DATA_KEY }}
+        run: npm run data:fetch
+      - if: steps.key.outputs.present == 'true'
+        name: Commit if changed
+        run: |
+          if git diff --quiet -- public/data/rankings.json; then
+            echo "No data change."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/data/rankings.json
+          git commit -m "data: refresh OpenRouter rankings snapshot"
+          git push

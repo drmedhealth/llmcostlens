@@ -1,0 +1,126 @@
+# LLMCostLens
+
+**Live, browser-only analytics of AI token usage by company and model, with estimated spend.**
+Open data from OpenRouter, honest statistics, 3D views, and no server. Bring your own key.
+
+[llmcostlens.com](https://llmcostlens.com) · MIT · Developed by **Dr. Nilesh Panchal**
+
+## Features
+
+- **Overview**: a 3D "Token Skyline" hero, KPI strip (tokens, DoD / WoW / MoM, top model, HHI,
+  estimated spend), company share stack with brush zoom, a model leaderboard with sparklines and
+  rank changes, a "what changed this week" panel and a ticker.
+- **Models** (`/models`, `/models?m=<slug>`): sortable table, rank-over-time bump chart, bar race,
+  and a detail view with a 7-day average, lifecycle (launch, peak, half-life) and a 14-day
+  **naive trend extrapolation, not a prediction**, with an 80% band.
+- **Companies** (`/companies`, `/companies?c=<id>`): treemap (company > family > model), family
+  stack over time, small multiples with shared or independent scales, and HHI with the 2023
+  DOJ/FTC reading bands.
+- **Cost** (`/cost`): log-log price vs volume, estimated spend by company, and prices per million
+  tokens. Spend = tokens × (p × prompt + (1 − p) × completion), with p on a slider (default 0.8).
+- **Terrain** (`/terrain`): explorable 3D bar terrain (orbit, keyboard, presets, time scrubber,
+  company filter) with a heatmap alternative.
+- **Disclosures** (`/disclosures`): verified public statements from companies, each with its
+  scope and source, normalised to tokens per day, never mixed into the OpenRouter series.
+- **Analyst** (`/analyst`): a numeric summary computed in code; your own AI key only narrates it
+  (streaming), with suggested questions.
+- Every chart has an accessible name, **View as table**, keyboard tooltips, a legend that is not
+  colour-only, light and dark themes, CSV / SVG / PNG export and the data citation.
+
+## How it works
+
+The site is a static Next.js export. On load the browser:
+
+1. reads `public/data/rankings.json`, the daily snapshot of OpenRouter's rankings Data API
+   (top 50 models per day plus an `other` row, last 366 days);
+2. looks up OpenRouter's public model list (`/api/v1/models`, no key) for names, launch dates,
+   context and list prices, cached in memory and sessionStorage for the session only;
+3. computes everything (shares, ranks, moving averages, HHI, OLS trends, spend) in the browser.
+
+If the price lookup fails, the dashboard still works with tidied-up slugs and the cost views say
+"pricing unavailable" with a retry button.
+
+### Live mode
+
+Save an OpenRouter key in **Settings > Live data** and the browser calls the Data API itself.
+OpenRouter allows **500 Data API requests a day per account**, shared with the daily job, so:
+
+- the full 366-day window is fetched once per tab (or on **Refresh now**);
+- each refresh fetches only the last 2 days and merges them in;
+- the interval is 5 min (default), 15 min, 60 min or manual, never under 2 minutes;
+- it pauses while the tab is hidden and backs off exponentially on 429;
+- a per-UTC-day request count is shown in Settings and auto-refresh stops at 400.
+
+## Data sources and licences
+
+| Data                       | Source                               | Licence / handling                                                            |
+| -------------------------- | ------------------------------------ | ----------------------------------------------------------------------------- |
+| Daily tokens by model      | OpenRouter rankings Data API         | **CC BY 4.0**. Stored in `public/data/rankings.json` with its `meta` block.   |
+| Model names, dates, prices | OpenRouter `/api/v1/models`          | Looked up live by each browser and **not redistributed** (OpenRouter Terms).  |
+| Official disclosures       | Company statements, linked per entry | Quoted with source links; `src/data/disclosures.json`, verified entries only. |
+
+Wherever data is shown or exported this citation appears:
+
+> Source: OpenRouter (openrouter.ai/rankings), as of `<meta.as_of>`. Licensed under CC BY 4.0.
+
+Until the first real snapshot is published, the site ships **synthetic sample data**
+(`npm run data:sample`, `meta.sample: true`) and shows a "Sample data, not real usage" banner.
+
+Caveats shown in the app: OpenRouter is one marketplace, not any company's total usage;
+tokenizers differ between companies; spend is an estimate at list price that ignores caching,
+discounts, free and BYOK traffic.
+
+## Privacy and BYOK
+
+No backend, no accounts, no analytics. Keys are encrypted with AES-GCM using a non-extractable
+Web Crypto device key in IndexedDB; only ciphertext is in localStorage
+(`llmcostlens.apiKeys.v1`). Each key goes only to its own provider. See [SECURITY.md](SECURITY.md).
+
+AI providers for the analyst: Anthropic (default `claude-opus-5-5`), OpenAI, Google Gemini,
+OpenRouter, or a local Ollama.
+
+## Run locally
+
+Requires Node 22.
+
+```bash
+npm ci
+npm run dev            # http://localhost:3701
+```
+
+Quality gate (all must pass with zero warnings):
+
+```bash
+npm run lint && npm run typecheck && npm run format:check && npm test && npm run build && npm run test:e2e
+```
+
+`npm run test:e2e` serves `out/` on port 4701 with every external request mocked.
+`npm run preview` serves the export locally.
+
+### Data refresh
+
+```bash
+OPENROUTER_API_KEY=sk-or-... npm run data:fetch   # refreshes public/data/rankings.json
+npm run data:sample                                # regenerates the synthetic sample
+```
+
+The **Refresh data** workflow (`.github/workflows/refresh-data.yml`) runs daily at 03:17 UTC and
+on demand. Add the repository secret **`OPENROUTER_DATA_KEY`** (an OpenRouter API key); without
+it the job skips with a notice. It commits only when the data changed.
+
+## Deploy
+
+`render.yaml` is a Render Blueprint for a static site (`npm ci && npm run build`, publish `out/`)
+with a rewrite per route, security headers, the CSP and the domains `llmcostlens.com` and
+`www.llmcostlens.com`. The `postbuild` step (`scripts/flatten-segment-prefetch.mjs`) is required
+so Next 16 prefetches work on a static host.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Support the project at
+[llmcostlens.com/support](https://llmcostlens.com/support).
+
+## Licence
+
+MIT © 2026 Dr. Nilesh Panchal. Not affiliated with OpenRouter or any AI company; names identify
+models only.
