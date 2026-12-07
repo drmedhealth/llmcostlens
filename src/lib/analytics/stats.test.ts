@@ -71,6 +71,22 @@ describe("quantiles", () => {
     expect(tQuantile(0.9, 10)).toBeCloseTo(1.3722, 2);
     expect(tQuantile(0.9, 1000)).toBeCloseTo(1.2816, 2);
   });
+
+  it.each([
+    // Reference values from standard t tables.
+    [0.9, 1, 3.0777],
+    [0.9, 2, 1.8856],
+    [0.9, 3, 1.6377],
+    [0.9, 4, 1.5332],
+    [0.975, 1, 12.7062],
+    [0.975, 2, 4.3027],
+    [0.975, 3, 3.1824],
+    [0.975, 4, 2.7764],
+    [0.1, 2, -1.8856],
+    [0.025, 3, -3.1824],
+  ])("is exact for small df: t(%s, %s) = %s", (p, df, t) => {
+    expect(tQuantile(p, df)).toBeCloseTo(t, 4);
+  });
 });
 
 describe("log-linear trend", () => {

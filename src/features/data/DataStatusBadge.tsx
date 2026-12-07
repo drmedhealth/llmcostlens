@@ -10,6 +10,9 @@ export function DataStatusBadge() {
   const source = useDataStore((s) => s.source);
   const meta = useDataStore((s) => s.meta);
   const live = useDataStore((s) => s.live);
+  const wanted = useDataStore((s) => s.wanted);
+  // Pages without data never load the snapshot, so there is no date to show.
+  if (!meta && !wanted) return null;
   if (!meta) return <span className="skeleton hidden h-6 w-36 sm:block" aria-hidden />;
   const asOf = formatAsOf(meta.as_of);
   if (source === "live") {

@@ -71,28 +71,44 @@ export interface NewEntrant {
   model: ModelInfo;
   index: number;
   firstSeen: string;
+  /**
+   * "created": the catalogue launch date is within the period (a genuinely new model).
+   * "entered-top-50": no catalogue date, so only its first day in the daily top 50 is known.
+   */
+  basis: "created" | "entered-top-50";
 }
 
 /**
- * Models whose first day with traffic falls within the last `days` days. Needs at least
- * `days` days of earlier history, otherwise everything would look new.
+ * Models new in the last `days` days: by the catalogue `created` date when known (so an older
+ * model re-entering the top 50 is not new), else by the first day in the rankings, which needs
+ * at least `days` days of earlier history, otherwise everything would look new.
  */
 export function newEntrants(ds: Dataset, days = 14): NewEntrant[] {
   const n = ds.dates.length;
-  if (n <= days * 2) return [];
+  if (n === 0) return [];
   const cutoff = n - days;
+  const cutoffDate = ds.dates[Math.max(0, cutoff)] ?? "";
   const out: NewEntrant[] = [];
   ds.models.forEach((model, index) => {
     if (model.isOther) return;
     const first = (ds.series[index] ?? []).findIndex((v) => v > 0);
-    if (first >= cutoff) out.push({ model, index, firstSeen: ds.dates[first] ?? "" });
+    if (first < 0) return;
+    const firstSeen = ds.dates[first] ?? "";
+    if (model.createdMs != null) {
+      const created = new Date(model.createdMs).toISOString().slice(0, 10);
+      if (created >= cutoffDate && first >= cutoff)
+        out.push({ model, index, firstSeen, basis: "created" });
+    } else if (n > days * 2 && first >= cutoff) {
+      out.push({ model, index, firstSeen, basis: "entered-top-50" });
+    }
   });
   return out.sort((a, b) => b.firstSeen.localeCompare(a.firstSeen));
 }
 
 // ---------- Lifecycle status ----------
 
-export type LifecycleStatus = "new" | "rising" | "sunsetting" | "retired" | "stable";
+export type LifecycleStatus =
+  "new" | "rising" | "sunsetting" | "retired" | "below-top-50" | "unknown" | "stable";
 
 /** Rules (precedence top to bottom), tested one by one and explained on /methodology. */
 export const STATUS_RULES = {
@@ -100,15 +116,21 @@ export const STATUS_RULES = {
   newDays: 14,
   /** Robust z-score of 7-day log growth (vs all models) above which a model is Rising. */
   risingZ: 2,
-  /** Consecutive trailing zero days (after having data) that mark a model Retired. */
-  retiredZeroDays: 7,
+  /**
+   * Consecutive trailing days outside the daily top 50 (after having data) that mark a model
+   * "Below top 50". This is a visibility limit of the rankings, never a retirement.
+   */
+  belowTopDays: 7,
 } as const;
 
+/** Display order (precedence first, then the two non-alarming data-visibility statuses). */
 export const STATUS_ORDER: readonly LifecycleStatus[] = [
   "retired",
   "sunsetting",
   "new",
   "rising",
+  "below-top-50",
+  "unknown",
   "stable",
 ];
 
@@ -117,6 +139,8 @@ export const STATUS_LABELS: Readonly<Record<LifecycleStatus, string>> = {
   rising: "Rising",
   sunsetting: "Sunsetting",
   retired: "Retired",
+  "below-top-50": "Below top 50",
+  unknown: "Status unknown",
   stable: "Stable",
 };
 
@@ -132,9 +156,12 @@ export interface ModelStatus {
   rankNow: number | null;
   rankBefore: number | null;
   firstSeen: string | null;
-  /** Date the model was last above zero (for Retired by zero run). */
+  /** Date the model was last in the daily top 50. */
   lastSeen: string | null;
-  /** Retirement date: announced (Sunsetting), or the first zero day of the trailing run. */
+  /**
+   * Retirement date: announced (Sunsetting, or Retired by a passed expiration date), or the day
+   * after the model was last seen (Retired because it left the live catalogue).
+   */
   retireDate: string | null;
   launchDate: string | null;
 }
@@ -149,7 +176,7 @@ function sumRange(values: readonly number[], start: number, end: number): number
   return t;
 }
 
-/** Trailing run of zero days at the end of the series (0 when the last day has traffic). */
+/** Trailing run of days outside the top 50 at the end of the series (0 when the last day has traffic). */
 export function trailingZeroRun(values: readonly number[]): number {
   let run = 0;
   for (let i = values.length - 1; i >= 0 && (values[i] ?? 0) <= 0; i--) run++;
@@ -163,16 +190,22 @@ function medianOf(values: readonly number[]): number {
 }
 
 /**
- * Lifecycle status for every model (the `other` bucket excluded), evaluated at the last date of
- * the dataset. Re-run on every refresh: nothing here is a fixed list of models.
+ * Lifecycle status for every model (the `other` bucket excluded), evaluated at the last complete
+ * day of the dataset (the day in progress is never part of `ds.dates`). Re-run on every refresh:
+ * nothing here is a fixed list of models. Precedence:
  *
- * - Retired: absent from the live catalogue (once it has loaded), or zero tokens on the last
- *   7+ consecutive days after having data.
- * - Sunsetting: the catalogue gives an `expiration_date`.
- * - New: catalogue `created` within 14 days, or first seen in the rankings within 14 days (only
- *   when the series does not start on the first day of the data, which would be censored).
+ * - Retired: absent from OpenRouter's live catalogue (once it has loaded), or its announced
+ *   expiration date has passed. Nothing else retires a model: leaving the daily top 50 does not.
+ * - Sunsetting: the catalogue gives an expiration date that is today or later.
+ * - New: catalogue `created` within 14 days. Without a catalogue date, a first appearance in the
+ *   rankings within 14 days (labelled "entered the top 50"; only when the series does not start
+ *   on the first day of the data, which would be censored).
  * - Rising: robust z-score of the 7-day log growth above 2 against all models, and the 7-day
  *   rank improved.
+ * - Below top 50: in the live catalogue, but outside the daily top 50 for the last 7+ days. A
+ *   visibility limit of the data source, not a retirement.
+ * - Status unknown: the same 7+ day absence while the catalogue is loading or failed, so whether
+ *   the model still exists cannot be told. Never shown as Retired.
  * - Stable: otherwise.
  */
 export function lifecycleStatuses(ds: Dataset): ModelStatus[] {
@@ -180,6 +213,9 @@ export function lifecycleStatuses(ds: Dataset): ModelStatus[] {
   const end = n - 1;
   const lastDate = ds.dates[end] ?? "";
   const lastMs = Date.parse(`${lastDate}T00:00:00Z`);
+  // "Today" for announced dates: the day in progress, never earlier than the day after the data.
+  const nextDay = Number.isFinite(lastMs) ? isoOfMs(lastMs + 86_400_000) : "";
+  const today = ds.today > nextDay ? ds.today : nextDay;
   const entries = ds.models
     .map((model, index) => ({ model, index, values: ds.series[index] ?? [] }))
     .filter((e) => !e.model.isOther);
@@ -237,7 +273,7 @@ export function lifecycleStatuses(ds: Dataset): ModelStatus[] {
       lastSeen,
       launchDate,
     };
-    const zeroRun = trailingZeroRun(e.values);
+    const expires = e.model.expiresOn;
     if (e.model.inCatalogue === false) {
       return {
         ...base,
@@ -246,20 +282,20 @@ export function lifecycleStatuses(ds: Dataset): ModelStatus[] {
         retireDate: lastIdx >= 0 && lastIdx < end ? (ds.dates[lastIdx + 1] ?? null) : null,
       };
     }
-    if (firstIdx >= 0 && zeroRun >= STATUS_RULES.retiredZeroDays) {
+    if (expires && expires < today) {
       return {
         ...base,
         status: "retired" as const,
-        reason: `no tokens for ${zeroRun} days (last seen ${lastSeen ?? "–"})`,
-        retireDate: ds.dates[lastIdx + 1] ?? null,
+        reason: `announced expiration date ${expires} has passed`,
+        retireDate: expires,
       };
     }
-    if (e.model.expiresOn) {
+    if (expires) {
       return {
         ...base,
         status: "sunsetting" as const,
-        reason: `retires ${e.model.expiresOn}`,
-        retireDate: e.model.expiresOn,
+        reason: `retires ${expires}`,
+        retireDate: expires,
       };
     }
     const newWindowMs = STATUS_RULES.newDays * 86_400_000;
@@ -267,14 +303,17 @@ export function lifecycleStatuses(ds: Dataset): ModelStatus[] {
       e.model.createdMs != null &&
       lastMs - e.model.createdMs < newWindowMs &&
       e.model.createdMs <= lastMs + 86_400_000;
-    const seenNew = firstIdx > 0 && firstIdx > end - STATUS_RULES.newDays;
+    // A first appearance counts only when the catalogue has no launch date: a known older model
+    // re-entering the top 50 is not new.
+    const seenNew =
+      e.model.createdMs == null && firstIdx > 0 && firstIdx > end - STATUS_RULES.newDays;
     if (createdNew || seenNew) {
       return {
         ...base,
         status: "new" as const,
         reason: createdNew
           ? `added to the catalogue ${created ?? ""}`
-          : `first seen ${firstSeen ?? ""}`,
+          : `entered the top 50 ${firstSeen ?? ""} (launch date unknown)`,
         retireDate: null,
       };
     }
@@ -293,6 +332,23 @@ export function lifecycleStatuses(ds: Dataset): ModelStatus[] {
         reason: `7-day growth z = ${z.toFixed(1)}, rank ${rbefore} → ${rnow}`,
         retireDate: null,
       };
+    }
+    const outside = trailingZeroRun(e.values);
+    if (firstIdx >= 0 && outside >= STATUS_RULES.belowTopDays) {
+      const absent = `outside the daily top 50 for ${outside} days (last in it ${lastSeen ?? "–"})`;
+      return e.model.inCatalogue === true
+        ? {
+            ...base,
+            status: "below-top-50" as const,
+            reason: `${absent}; still in OpenRouter's catalogue, so usage is below the cut-off, not ended`,
+            retireDate: null,
+          }
+        : {
+            ...base,
+            status: "unknown" as const,
+            reason: `${absent}; OpenRouter's catalogue is unavailable, so retirement cannot be told apart from low usage`,
+            retireDate: null,
+          };
     }
     return { ...base, status: "stable" as const, reason: "no lifecycle signal", retireDate: null };
   });

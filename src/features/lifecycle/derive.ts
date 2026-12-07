@@ -13,6 +13,8 @@ export interface Feeds {
   rising: ModelStatus[];
   sunsets: ModelStatus[];
   retirements: ModelStatus[];
+  /** In the catalogue but outside the daily top 50 (or status unknown): not retirements. */
+  belowTop: ModelStatus[];
 }
 
 /** Lifecycle feeds, newest first (sunsets: soonest first). */
@@ -31,6 +33,9 @@ export function lifecycleFeeds(
     ),
     retirements: by("retired").sort((a, b) =>
       (b.retireDate ?? b.lastSeen ?? "").localeCompare(a.retireDate ?? a.lastSeen ?? ""),
+    ),
+    belowTop: [...by("below-top-50"), ...by("unknown")].sort((a, b) =>
+      (b.lastSeen ?? "").localeCompare(a.lastSeen ?? ""),
     ),
   };
 }

@@ -27,9 +27,10 @@ async function getJson(url, headers = {}) {
 
 async function refreshRankings(key) {
   const file = resolve(dataDir, "rankings.json");
+  // Complete UTC days only: the window ends yesterday and any row dated today is dropped.
   const window = rankingsWindow();
   const body = await getJson(rankingsUrl(window), { Authorization: `Bearer ${key}` });
-  const parsed = parseRankings(body);
+  const parsed = parseRankings(body, { before: window.today });
   if (parsed.data.length === 0)
     throw new Error("Rankings response had no rows; keeping the old file.");
   const next = { ...parsed, fetched_at: new Date().toISOString() };

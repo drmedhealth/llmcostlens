@@ -8,6 +8,7 @@ import {
   incrementRequestCount,
   intervalMs,
   mergeRows,
+  msUntilUtcMidnight,
   readRequestCount,
   type PollerState,
 } from "./live";
@@ -148,6 +149,23 @@ describe("createPoller", () => {
     await h.advance(300_000);
     expect(h.polls()).toBe(0);
     expect(h.states.at(-1)).toBe("budget");
+  });
+
+  it("re-arms after the next UTC midnight once the daily budget resets", async () => {
+    const h = harness({ requests: DAILY_AUTO_LIMIT });
+    h.poller.start();
+    await h.advance(300_000);
+    expect(h.states.at(-1)).toBe("budget");
+    // A timer stays pending for midnight (the harness clock starts at 1970-01-01T00:00Z).
+    expect(h.pending()).toBe(1);
+    h.env.requests = 0;
+    await h.advance(86_400_000);
+    expect(h.polls()).toBe(1);
+  });
+
+  it("counts the time to the next UTC midnight", () => {
+    expect(msUntilUtcMidnight(Date.UTC(2026, 11, 6, 23, 0))).toBe(3_600_000);
+    expect(msUntilUtcMidnight(Date.UTC(2026, 11, 6))).toBe(86_400_000);
   });
 
   it("backs off on 429 and stops on auth errors", async () => {

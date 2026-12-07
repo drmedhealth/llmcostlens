@@ -3,36 +3,46 @@ name: Refresh data
 # Daily refresh of the open data snapshots shipped with the site:
 #  - public/data/rankings.json from OpenRouter's rankings Data API (CC BY 4.0). Needs the
 #    repository secret OPENROUTER_DATA_KEY; without it this step skips with a notice. Uses 1 Data
-#    API request per run (OpenRouter allows 500 a day per account).
+#    API request per run (OpenRouter allows 500 a day per account). Complete UTC days only: the
+#    request ends yesterday.
 #  - public/data/vercel-labs.json and vercel-models.json from the Vercel AI Gateway leaderboard
 #    export (CC BY 4.0, no key). It has no CORS headers, so it can only be fetched here, never by
 #    browsers. Runs whether or not the OpenRouter secret exists.
 # OpenRouter's model catalogue (names, prices) is looked up live by browsers and is never
 # committed here.
+#
+# Least privilege: the job that installs dependencies and runs the fetch scripts has a read-only
+# token that is not persisted in .git/config, and installs with --ignore-scripts. Only the final
+# job, which runs no third-party code, can write, and it uses the token for the push alone.
+# No ${{ }} expression is interpolated into a run: script; values reach scripts through env.
 
 on:
   schedule:
     - cron: "17 3 * * *"
   workflow_dispatch:
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
   group: refresh-data
   cancel-in-progress: false
 
 jobs:
-  refresh:
-    name: Fetch data snapshots
+  fetch:
+    name: Fetch and validate data snapshots
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - name: Install dependencies (no install scripts)
+        run: npm ci --ignore-scripts
       - name: Check for the OpenRouter data key
         id: key
         env:
@@ -53,9 +63,35 @@ jobs:
         # A Vercel outage must not block the OpenRouter refresh: keep the old files on failure.
         continue-on-error: true
         run: node scripts/fetch-vercel.mjs
-      - name: Validate snapshots
-        run: npx vitest run src/lib/data/vercel.test.ts scripts/lib
-      - name: Commit if changed
+      - name: Validate snapshots against the browser schemas
+        run: npx vitest run src/lib/data/snapshot.test.ts src/lib/data/vercel.test.ts scripts/lib
+      - uses: actions/upload-artifact@v4
+        with:
+          name: data-snapshots
+          path: |
+            public/data/rankings.json
+            public/data/vercel-labs.json
+            public/data/vercel-models.json
+          retention-days: 3
+          if-no-files-found: error
+
+  commit:
+    name: Commit if changed
+    needs: fetch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: data-snapshots
+          path: public/data
+      - name: Commit and push the validated snapshots
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           FILES="public/data/rankings.json public/data/vercel-labs.json public/data/vercel-models.json"
           if git diff --quiet -- $FILES; then
@@ -66,4 +102,4 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add $FILES
           git commit -m "data: refresh OpenRouter and Vercel snapshots"
-          git push
+          git push "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:${GITHUB_REF_NAME}"

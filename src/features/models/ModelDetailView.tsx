@@ -12,9 +12,10 @@ import { compact, longDate, pct, signedPct, usd } from "@/lib/analytics/format";
 import { perMillion } from "@/lib/analytics/cost";
 import type { DayWindow } from "@/lib/analytics/series";
 import { openRouterModelUrl } from "@/lib/data/modelsCache";
-import type { Dataset } from "@/lib/data/normalize";
+import { censored, type Dataset } from "@/lib/data/normalize";
 import { companyColor } from "@/lib/viz/palette";
 
+import { provisionalNote, provisionalPieces, provisionalPoint } from "@/features/data/provisional";
 import { StatusBadge } from "@/features/lifecycle/StatusBadge";
 import { useStatuses } from "@/features/lifecycle/useStatuses";
 
@@ -65,8 +66,28 @@ export function ModelDetailView({ ds, index, w }: { ds: Dataset; index: number; 
     ...d.values.map((_, i) => (i === lastObserved ? (d.ma7[i] ?? d.values[i] ?? null) : null)),
     ...d.forecast.map((p) => p.mean),
   ];
+  // Today's partial day sits where the first extrapolated day is: drawn dashed, never fitted.
+  const today = provisionalPoint(ds, w, (p) => p.series[index] ?? 0);
+  const pieces = today
+    ? provisionalPieces(
+        d.values.length,
+        d.values[d.values.length - 1] ?? null,
+        today,
+        color,
+        Math.max(1, d.forecast.length),
+      )
+    : null;
+  if (pieces) annotations.push(pieces.annotation);
+  const chartDates = today && d.forecastDates.length === 0 ? [...dates, today.date] : dates;
   const series = [
-    { key: "daily", label: "Daily tokens", color, values: [...d.values, ...pad], width: 1.25 },
+    {
+      key: "daily",
+      label: "Daily tokens",
+      color,
+      // Days outside the top 50 are unknown, not zero: drawn as gaps.
+      values: [...censored(d.values), ...pad],
+      width: 1.25,
+    },
     { key: "ma7", label: "7-day average", color: "rgb(var(--c-ink))", values: [...d.ma7, ...pad] },
     ...(d.forecast.length
       ? [
@@ -79,6 +100,7 @@ export function ModelDetailView({ ds, index, w }: { ds: Dataset; index: number; 
           },
         ]
       : []),
+    ...(pieces ? [pieces.series] : []),
   ];
   const band = d.forecast.length
     ? {
@@ -100,7 +122,7 @@ export function ModelDetailView({ ds, index, w }: { ds: Dataset; index: number; 
     rows: [
       ...d.dates.map((date, i) => ({
         date,
-        tokens: d.values[i] ?? 0,
+        tokens: (d.values[i] ?? 0) > 0 ? (d.values[i] ?? 0) : "outside top 50",
         ma7: d.ma7[i] != null ? Math.round(d.ma7[i] ?? 0) : null,
         trend: null,
         lower: null,
@@ -114,6 +136,18 @@ export function ModelDetailView({ ds, index, w }: { ds: Dataset; index: number; 
         lower: Math.round(p.lower),
         upper: Math.round(p.upper),
       })),
+      ...(today
+        ? [
+            {
+              date: `${today.date} (provisional)`,
+              tokens: today.value,
+              ma7: null,
+              trend: null,
+              lower: null,
+              upper: null,
+            },
+          ]
+        : []),
     ],
   };
 
@@ -209,6 +243,8 @@ export function ModelDetailView({ ds, index, w }: { ds: Dataset; index: number; 
           ...(d.life.censoredStart
             ? ["Traffic starts at the first day of the data, so the true launch may be earlier."]
             : []),
+          "Gaps are days outside the daily top 50: usage then is unknown (below the cut-off), not zero. The 7-day average uses the days in the top 50 only.",
+          ...(today ? [provisionalNote(ds) ?? ""] : []),
         ]}
         legend={
           <Legend
@@ -223,7 +259,7 @@ export function ModelDetailView({ ds, index, w }: { ds: Dataset; index: number; 
         testId="model-chart"
       >
         <LineChart
-          dates={dates}
+          dates={chartDates}
           series={series}
           band={band}
           annotations={annotations}

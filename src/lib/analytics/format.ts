@@ -8,29 +8,69 @@ const UNITS: readonly [number, string][] = [
   [1e3, "K"],
 ];
 
-/** 1234 -> "1.2K", 4.64e12 -> "4.64T". Three significant digits. */
+export interface CompactUnit {
+  /** Divisor (1 for plain numbers). */
+  size: number;
+  suffix: string;
+  /** Decimals after scaling. */
+  digits: number;
+}
+
+/**
+ * The unit and decimals `compact()` uses for a value. Rounds to three significant figures first
+ * and moves up a unit when rounding reaches 1000 (999,999 -> 1.00M, not 1000K), so the unit is
+ * chosen on the number actually shown.
+ */
+export function compactUnit(value: number): CompactUnit {
+  const abs = Math.abs(value);
+  const plain = abs >= 10 ? Math.round(abs) : Number(abs.toFixed(2));
+  if (plain < 1000) return { size: 1, suffix: "", digits: plain >= 10 || abs === 0 ? 0 : 2 };
+  for (let u = UNITS.length - 1; u >= 0; u--) {
+    const [size, suffix] = UNITS[u] ?? [1, ""];
+    const bigger = u > 0 ? UNITS[u - 1] : undefined;
+    if (bigger && abs >= bigger[0]) continue;
+    const rounded = Number((abs / size).toPrecision(3));
+    if (rounded >= 1000 && bigger) continue;
+    return { size, suffix, digits: rounded >= 100 ? 0 : rounded >= 10 ? 1 : 2 };
+  }
+  return { size: 1, suffix: "", digits: 0 };
+}
+
+/** Values from here up are shown in scientific notation (a quintillion has no unit here). */
+const SCIENTIFIC_FROM = 999.5e15;
+
+/** 1234 -> "1.23K", 4.64e12 -> "4.64T", 999_999 -> "1.00M". Three significant digits. */
 export function compact(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "–";
-  const abs = Math.abs(value);
-  for (const [size, unit] of UNITS) {
-    if (abs >= size) {
-      const scaled = value / size;
-      const digits = Math.abs(scaled) >= 100 ? 0 : Math.abs(scaled) >= 10 ? 1 : 2;
-      return `${scaled.toFixed(digits)}${unit}`;
-    }
-  }
-  return abs >= 10 || abs === 0 ? value.toFixed(0) : value.toFixed(2);
+  if (value === 0) return "0";
+  if (Math.abs(value) >= SCIENTIFIC_FROM) return value.toExponential(2).replace("e+", "e");
+  const { size, suffix, digits } = compactUnit(value);
+  const scaled = size === 1 ? value : Number((value / size).toPrecision(3));
+  return `${scaled.toFixed(digits)}${suffix}`;
 }
 
 export function tokens(value: number | null | undefined): string {
   return value == null ? "–" : `${compact(value)} tokens`;
 }
 
+/** $0, $0.0042, $0.50, $12.34, $1.00K, $1.23M: never "$1000.00" or "$0.0". */
 export function usd(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "–";
-  if (Math.abs(value) >= 1000) return `$${compact(value)}`;
-  if (Math.abs(value) >= 1) return `$${value.toFixed(2)}`;
+  if (value === 0) return "$0";
+  const abs = Math.abs(value);
+  if (Math.round(abs * 100) / 100 >= 1000) return `$${compact(value)}`;
+  if (Number(abs.toPrecision(2)) >= 1) return `$${value.toFixed(2)}`;
   return `$${value.toPrecision(2)}`;
+}
+
+/**
+ * Signed percentage capped for display: growth above +999% reads "> +999%" instead of a
+ * seven-digit figure. Only the text is capped, never the number used for decisions.
+ */
+export function cappedSignedPct(value: number | null | undefined, cap = 9.99, digits = 1): string {
+  if (value == null || !Number.isFinite(value)) return "–";
+  if (value > cap) return `> ${signedPct(cap, 0)}`;
+  return signedPct(value, digits);
 }
 
 /** 0.1234 -> "12.3%". */

@@ -4,6 +4,8 @@ import { dataset } from "@/test/fixtures";
 
 import {
   baseSlug,
+  buildDataset,
+  censored,
   companyIdOf,
   companyLabel,
   dateRange,
@@ -83,5 +85,124 @@ describe("buildDataset", () => {
     expect(bare?.name).toBe("Claude Sonnet 5.5");
     expect(bare?.promptPrice).toBeNull();
     expect(without.models.find((m) => m.isOther)?.name).toBe("All other models");
+  });
+});
+
+describe("variant merging (S14)", () => {
+  it.each([
+    ["openai/gpt-4.1-2025-04-14", "openai/gpt-4.1"],
+    ["openai/gpt-5-2025-08-07", "openai/gpt-5"],
+    ["anthropic/claude-sonnet-4-20250514", "anthropic/claude-sonnet-4"],
+    ["deepseek/deepseek-chat-v3-0324:free", "deepseek/deepseek-chat-v3"],
+    ["moonshotai/kimi-k2.5-0127", "moonshotai/kimi-k2.5"],
+  ])("merges dated snapshots: %s -> %s", (slug, base) => {
+    expect(baseSlug(slug)).toBe(base);
+  });
+
+  it.each([
+    "mistralai/mistral-small-2501",
+    "mistralai/mistral-small-2409",
+    "qwen/qwen3-235b-a22b-2507",
+    "x/model-4096",
+    "x/model-1399",
+  ])("keeps four digits that are not a month-day apart: %s", (slug) => {
+    expect(baseSlug(slug)).toBe(slug);
+  });
+
+  it("does not merge different year-month releases into one key", () => {
+    expect(baseSlug("mistralai/mistral-small-2501")).not.toBe(
+      baseSlug("mistralai/mistral-small-2409"),
+    );
+  });
+});
+
+describe("partial current day (S1)", () => {
+  const day = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
+  const rows = [
+    { date: "2026-12-04", model_permaslug: "a/x", total_tokens: 100 },
+    { date: "2026-12-05", model_permaslug: "a/x", total_tokens: 110 },
+    { date: "2026-12-05", model_permaslug: "other", total_tokens: 10 },
+    { date: "2026-12-06", model_permaslug: "a/x", total_tokens: 13 },
+    { date: "2026-12-06", model_permaslug: "a/new-today", total_tokens: 4 },
+    { date: "2026-12-06", model_permaslug: "other", total_tokens: 2 },
+  ];
+
+  it("splits today (UTC) off the dataset, so no statistic can read it", () => {
+    const ds = buildDataset({
+      rows,
+      meta: { as_of: "t" },
+      models: [],
+      now: day("2026-12-06") + 3 * 3_600_000,
+    });
+    expect(ds.today).toBe("2026-12-06");
+    expect(ds.dates).toEqual(["2026-12-04", "2026-12-05"]);
+    expect(ds.totals).toEqual([100, 120]);
+    expect(ds.models.map((m) => m.key)).not.toContain("a/new-today");
+    expect(ds.provisional?.date).toBe("2026-12-06");
+    expect(ds.provisional?.total).toBe(19);
+    const x = ds.models.findIndex((m) => m.key === "a/x");
+    expect(ds.provisional?.series[x]).toBe(13);
+  });
+
+  it("has no provisional day once the day is over", () => {
+    const ds = buildDataset({ rows, meta: { as_of: "t" }, models: [], now: day("2026-12-07") });
+    expect(ds.dates.at(-1)).toBe("2026-12-06");
+    expect(ds.provisional).toBeNull();
+  });
+
+  it("drops rows dated after today (a skewed clock)", () => {
+    const ds = buildDataset({
+      rows: [...rows, { date: "2026-12-09", model_permaslug: "a/x", total_tokens: 1 }],
+      meta: { as_of: "t" },
+      models: [],
+      now: day("2026-12-06"),
+    });
+    expect(ds.provisional?.date).toBe("2026-12-06");
+    expect(ds.dates.at(-1)).toBe("2026-12-05");
+  });
+
+  it("censored(): days outside the top 50 become gaps", () => {
+    expect(censored([5, 0, 3])).toEqual([5, null, 3]);
+  });
+});
+
+describe("merged keys and the catalogue", () => {
+  it("takes a variant's expiry when the first variant is not catalogued", () => {
+    const ds = buildDataset({
+      rows: [
+        { date: "2026-11-01", model_permaslug: "a/m-20250101", total_tokens: 1 },
+        { date: "2026-11-01", model_permaslug: "a/m-20250601", total_tokens: 1 },
+      ],
+      meta: { as_of: "t" },
+      models: [
+        {
+          id: "a/m-20250601",
+          slug: "a/m-20250601",
+          name: "M",
+          created: null,
+          context: null,
+          prompt: null,
+          completion: null,
+          tokenizer: null,
+          open: null,
+          expires: "2027-02-01",
+        },
+        {
+          id: "z/other",
+          slug: "z/other",
+          name: "Z",
+          created: null,
+          context: null,
+          prompt: null,
+          completion: null,
+          tokenizer: null,
+          open: null,
+        },
+      ],
+      mergeVariants: true,
+      now: Date.parse("2026-11-02T00:00:00Z"),
+    });
+    expect(ds.models[0]?.inCatalogue).toBe(true);
+    expect(ds.models[0]?.expiresOn).toBe("2027-02-01");
   });
 });

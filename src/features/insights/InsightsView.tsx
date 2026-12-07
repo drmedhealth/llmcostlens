@@ -8,10 +8,10 @@ import { ShareStackChart } from "@/components/charts/ShareStackChart";
 import { WaterfallChart } from "@/components/charts/WaterfallChart";
 import { Legend } from "@/components/charts/primitives";
 import { Segmented } from "@/components/ui/Segmented";
-import { tokenRegimes } from "@/lib/analytics/changepoint";
+import { MAX_CHANGEPOINTS, MIN_SEGMENT, tokenRegimes } from "@/lib/analytics/changepoint";
 import { concentrationSeries } from "@/lib/analytics/concentration";
 import { decomposeGrowth, launchCohorts } from "@/lib/analytics/decompose";
-import { compact, longDate, pct, signedPct } from "@/lib/analytics/format";
+import { cappedSignedPct, compact, longDate, pct, signedPct } from "@/lib/analytics/format";
 import { ANOMALY_WINDOW, ANOMALY_Z } from "@/lib/analytics/robust";
 import { groupSeries, sliceValues, type DayWindow } from "@/lib/analytics/series";
 import { hhiBand } from "@/lib/analytics/stats";
@@ -23,7 +23,29 @@ import { FilterBar } from "@/features/dashboard/FilterBar";
 import { useView } from "@/features/dashboard/useView";
 import { matchesCompany, useViewStore } from "@/features/dashboard/viewStore";
 
-import { anomalyLog, candidateSeries, type Level } from "./derive";
+import { anomalyLog, candidateSeries, type EventKind, type Level } from "./derive";
+
+/** Days outside the top 50 are unknown, not zero (shown as gaps). */
+const CENSOR_NOTE =
+  "OpenRouter lists only the daily top 50 models. A day outside the top 50 is unknown (below the cut-off), not zero: it is drawn as a gap and never tested or used as a reference.";
+const COVERAGE_NOTE =
+  "Company series are sums of that company's models in the daily top 50 only. A model entering or leaving the top 50 moves the company total, so check the model view before reading a company drop as falling usage.";
+
+const KIND_LABEL: Readonly<Record<EventKind, string>> = {
+  spike: "spike",
+  drop: "drop",
+  "left-top-50": "left the top 50",
+};
+const KIND_MARK: Readonly<Record<EventKind, string>> = {
+  spike: "▲",
+  drop: "▼",
+  "left-top-50": "↧",
+};
+
+/** "≈ +4.1%/wk" label for a regime's log slope per day. */
+function weeklyText(slope: number): string {
+  return `${cappedSignedPct(Math.expm1(7 * slope))}/wk`;
+}
 
 function SeriesPicker({
   level,
@@ -79,23 +101,24 @@ function SeriesAnalysis({ ds, w }: { ds: Dataset; w: DayWindow }) {
   const dates = useMemo(() => ds.dates.slice(w.start, w.end + 1), [ds, w]);
   const log = useMemo(() => anomalyLog(ds, w, candidates, level), [ds, w, candidates, level]);
   const values = useMemo(() => (current ? sliceValues(current.values, w) : []), [current, w]);
-  const anomalies = log.filter((a) => a.key === current?.key);
+  const anomalies = log.filter((a) => a.key === current?.key && a.kind !== "left-top-50");
   const points: PointMark[] = anomalies.map((a) => ({
     index: a.index - w.start,
     value: a.value,
-    label: `${a.direction === "spike" ? "Spike" : "Drop"}: robust z ${a.z.toFixed(1)}, expected about ${compact(a.expected)}`,
+    label: `${a.direction === "spike" ? "Spike" : "Drop"}: robust z ${(a.z ?? 0).toFixed(1)}, expected about ${compact(a.expected)}`,
     direction: a.direction === "spike" ? "up" : "down",
   }));
   const regimes = useMemo(() => tokenRegimes(values), [values]);
   const regions: Region[] = regimes.segments.map((s, i) => ({
     from: s.start,
     to: s.end + 1 >= values.length ? s.end : s.end + 1,
-    label: `≈ ${compact(Math.expm1(s.mean))}/day`,
+    label: weeklyText(s.slope),
     tone: (i % 2) as 0 | 1,
   }));
-  const levelLine = values.map((_, d) => {
+  // Each regime's fitted trend line (log-linear within the regime), drawn in token units.
+  const trendLine = values.map((_, d) => {
     const seg = regimes.segments.find((s) => d >= s.start && d <= s.end);
-    return seg && d >= seg.start ? Math.expm1(seg.mean) : null;
+    return seg ? Math.exp(seg.intercept + seg.slope * (d - seg.start)) : null;
   });
   const color = current ? companyColor(current.companyId) : "rgb(var(--c-ink))";
   const options = candidates.map((g) => ({ key: g.key, label: g.label }));
@@ -131,14 +154,16 @@ function SeriesAnalysis({ ds, w }: { ds: Dataset; w: DayWindow }) {
               const a = anomalies.find((x) => x.index - w.start === i);
               return {
                 date,
-                tokens: values[i] ?? 0,
-                z: a ? Number(a.z.toFixed(2)) : null,
-                expected: a ? Math.round(a.expected) : null,
+                tokens: (values[i] ?? 0) > 0 ? (values[i] ?? 0) : "outside top 50",
+                z: a?.z != null ? Number(a.z.toFixed(2)) : null,
+                expected: a?.expected != null ? Math.round(a.expected) : null,
               };
             }),
           }}
           notes={[
             "Robust z = (ln(1 + tokens) − rolling median) / (1.4826 × rolling MAD), with the day itself left out of its own reference window.",
+            CENSOR_NOTE,
+            ...(level === "company" ? [COVERAGE_NOTE] : []),
           ]}
           testId="anomaly-chart"
         >
@@ -152,7 +177,7 @@ function SeriesAnalysis({ ds, w }: { ds: Dataset; w: DayWindow }) {
         </ChartPanel>
         <ChartPanel
           title={`Regimes: ${current.label}`}
-          subtitle={`Binary segmentation of log tokens with a BIC penalty: ${regimes.changepoints.length} change${regimes.changepoints.length === 1 ? "" : "s"} in level. Alternating bands are the regimes; the step line is each regime's level.`}
+          subtitle={`Segmented trend of log tokens with a BIC penalty: ${regimes.changepoints.length} change${regimes.changepoints.length === 1 ? "" : "s"} in level or growth rate. Alternating bands are the regimes; the line is each regime's fitted trend.`}
           description={`Changepoints for ${current.label}: ${regimes.changepoints.map((c) => dates[c] ?? "").join(", ") || "none"}.`}
           table={{
             columns: [
@@ -160,22 +185,25 @@ function SeriesAnalysis({ ds, w }: { ds: Dataset; w: DayWindow }) {
               { key: "to", label: "To" },
               { key: "days", label: "Days", numeric: true },
               { key: "level", label: "Typical tokens/day", numeric: true },
+              { key: "growth", label: "Trend growth per week", numeric: true },
             ],
             rows: regimes.segments.map((s) => ({
               from: dates[s.start] ?? "",
               to: dates[s.end] ?? "",
               days: s.end - s.start + 1,
-              level: Math.round(Math.expm1(s.mean)),
+              level: Math.round(Math.exp(s.mean)),
+              growth: cappedSignedPct(Math.expm1(7 * s.slope)),
             })),
           }}
           notes={[
-            "A split is kept only when it lowers the squared error by more than 2 × ln(n) × σ² (BIC for one extra mean and one location); σ is estimated from day-to-day differences. Minimum regime: 7 days.",
+            `Each regime is a straight line in log tokens (its own level and growth rate), fitted exactly by dynamic programming. A changepoint is kept only when it lowers the squared error by more than 3 × ln(n) × σ² (BIC: a location, a level and a slope per change); σ is a robust (MAD) estimate from the residuals, widened for day-to-day autocorrelation. Steady exponential growth is one regime, not a staircase. Minimum regime: ${MIN_SEGMENT} days; at most ${MAX_CHANGEPOINTS} changes.`,
+            CENSOR_NOTE,
           ]}
           legend={
             <Legend
               items={[
                 { key: "d", label: "Daily tokens", color, kind: "line" },
-                { key: "l", label: "Regime level", color: "rgb(var(--c-ink))", kind: "line" },
+                { key: "l", label: "Regime trend", color: "rgb(var(--c-ink))", kind: "line" },
               ]}
             />
           }
@@ -187,9 +215,9 @@ function SeriesAnalysis({ ds, w }: { ds: Dataset; w: DayWindow }) {
               { key: "v", label: current.label, color, values, width: 1.25 },
               {
                 key: "lvl",
-                label: "Regime level",
+                label: "Regime trend",
                 color: "rgb(var(--c-ink))",
-                values: levelLine,
+                values: trendLine,
                 width: 2,
               },
             ]}
@@ -201,7 +229,7 @@ function SeriesAnalysis({ ds, w }: { ds: Dataset; w: DayWindow }) {
       </div>
       <ChartPanel
         title="Anomaly log"
-        subtitle={`Every flagged day in the window across the top ${candidates.length} ${level === "company" ? "companies" : "models"}, newest first.`}
+        subtitle={`Every flagged day in the window across the top ${candidates.length} ${level === "company" ? "companies" : "models"}, newest first${level === "model" ? ", plus the days a model left the daily top 50 (not an anomaly: its usage became unknown)" : ""}.`}
         description={`${log.length} anomalies in the window.`}
         table={{
           columns: [
@@ -211,16 +239,19 @@ function SeriesAnalysis({ ds, w }: { ds: Dataset; w: DayWindow }) {
             { key: "tokens", label: "Tokens", numeric: true },
             { key: "expected", label: "Expected", numeric: true },
             { key: "z", label: "Robust z", numeric: true },
+            { key: "note", label: "Note" },
           ],
           rows: log.map((a) => ({
             date: a.date,
             series: a.label,
-            kind: a.direction,
-            tokens: a.value,
-            expected: Math.round(a.expected),
-            z: Number(a.z.toFixed(2)),
+            kind: KIND_LABEL[a.kind],
+            tokens: a.kind === "left-top-50" ? null : a.value,
+            expected: a.expected == null ? null : Math.round(a.expected),
+            z: a.z == null ? null : Number(a.z.toFixed(2)),
+            note: a.note,
           })),
         }}
+        notes={[CENSOR_NOTE, ...(level === "company" ? [COVERAGE_NOTE] : [])]}
         testId="anomaly-log"
       >
         {log.length === 0 ? (
@@ -246,7 +277,7 @@ function SeriesAnalysis({ ds, w }: { ds: Dataset; w: DayWindow }) {
               </thead>
               <tbody>
                 {log.slice(0, 60).map((a) => (
-                  <tr key={`${a.key}-${a.index}`}>
+                  <tr key={`${a.key}-${a.index}-${a.kind}`}>
                     <td className="num">{a.date}</td>
                     <td>
                       <button
@@ -258,12 +289,13 @@ function SeriesAnalysis({ ds, w }: { ds: Dataset; w: DayWindow }) {
                       </button>
                     </td>
                     <td>
-                      <span aria-hidden>{a.direction === "spike" ? "▲ " : "▼ "}</span>
-                      {a.direction}
+                      <span aria-hidden>{KIND_MARK[a.kind]} </span>
+                      {KIND_LABEL[a.kind]}
+                      {a.note && <span className="block text-xs text-muted">{a.note}</span>}
                     </td>
-                    <td className="n">{compact(a.value)}</td>
+                    <td className="n">{a.kind === "left-top-50" ? "–" : compact(a.value)}</td>
                     <td className="n">{compact(a.expected)}</td>
-                    <td className="n">{a.z.toFixed(1)}</td>
+                    <td className="n">{a.z == null ? "–" : a.z.toFixed(1)}</td>
                   </tr>
                 ))}
               </tbody>

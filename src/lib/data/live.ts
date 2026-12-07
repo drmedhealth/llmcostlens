@@ -18,13 +18,22 @@ export type LiveInterval = z.infer<typeof LiveIntervalSchema>;
 export const DEFAULT_LIVE_INTERVAL: LiveInterval = "5";
 export const MIN_INTERVAL_MS = 2 * 60_000;
 export const DAILY_AUTO_LIMIT = 400;
-/** Days re-fetched on each poll (today's partial day plus yesterday's late updates). */
+/**
+ * Days re-fetched on each poll: today's partial day (kept apart as provisional by
+ * `buildDataset`, never used in statistics) plus yesterday's late updates.
+ */
 export const POLL_WINDOW_DAYS = 2;
 const MAX_BACKOFF_MS = 60 * 60_000;
 
 export function intervalMs(choice: LiveInterval): number | null {
   if (choice === "manual") return null;
   return Math.max(MIN_INTERVAL_MS, Number(choice) * 60_000);
+}
+
+/** Milliseconds from `now` to the next UTC midnight (when the daily request counter resets). */
+export function msUntilUtcMidnight(now: number): number {
+  const next = Math.floor(now / 86_400_000 + 1) * 86_400_000;
+  return next - now;
 }
 
 // ---------- Request counter (per UTC day, in localStorage) ----------
@@ -150,7 +159,8 @@ export function createPoller(deps: PollerDeps): Poller {
       return;
     }
     if (deps.requestsToday() >= DAILY_AUTO_LIMIT) {
-      deps.onState("budget", null);
+      // The counter resets at UTC midnight: re-arm then (a second late, so the day has turned).
+      schedule(msUntilUtcMidnight(now()) + 1000, "budget");
       return;
     }
     inFlight = true;

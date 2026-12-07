@@ -140,10 +140,37 @@ export function normalQuantile(p: number): number {
   );
 }
 
-/** Student-t quantile via the Cornish-Fisher expansion (accurate to ~1e-3 for df >= 5). */
+/** Student-t CDF for 3 degrees of freedom (closed form). */
+function tCdf3(t: number): number {
+  const s = Math.sqrt(3);
+  return 0.5 + (t / (s * (1 + (t * t) / 3)) + Math.atan(t / s)) / Math.PI;
+}
+
+/**
+ * Student-t quantile. Exact closed forms for 1, 2 and 4 degrees of freedom, Newton's method on
+ * the closed-form CDF for 3, and the Cornish-Fisher expansion from 5 up (accurate to ~1e-3).
+ */
 export function tQuantile(p: number, df: number): number {
   const z = normalQuantile(p);
   if (!Number.isFinite(df) || df > 1e6) return z;
+  const k = Math.round(df);
+  if (k === df && k >= 1 && k <= 4) {
+    if (k === 1) return Math.tan(Math.PI * (p - 0.5));
+    if (k === 2) return (2 * p - 1) / Math.sqrt(2 * p * (1 - p));
+    if (k === 4) {
+      const alpha = 4 * p * (1 - p);
+      const q = Math.cos(Math.acos(Math.sqrt(alpha)) / 3) / Math.sqrt(alpha);
+      return Math.sign(p - 0.5) * 2 * Math.sqrt(q - 1);
+    }
+    let t = z;
+    for (let i = 0; i < 50; i++) {
+      const pdf = (6 * Math.sqrt(3)) / (Math.PI * (3 + t * t) ** 2);
+      const step = (tCdf3(t) - p) / pdf;
+      t -= step;
+      if (Math.abs(step) < 1e-12) break;
+    }
+    return t;
+  }
   const z3 = z ** 3;
   const z5 = z ** 5;
   const z7 = z ** 7;

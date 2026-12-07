@@ -1,3 +1,4 @@
+import { OTHER_COMPANY, canonicalCompanyId, companyLabel } from "./companies";
 import type { ModelRecord, RankingRow, RankingsMeta } from "./schemas";
 
 /**
@@ -8,69 +9,25 @@ import type { ModelRecord, RankingRow, RankingsMeta } from "./schemas";
  */
 
 export const OTHER_SLUG = "other";
-export const OTHER_COMPANY = "other";
-
-const COMPANY_LABELS: Readonly<Record<string, string>> = {
-  anthropic: "Anthropic",
-  openai: "OpenAI",
-  google: "Google",
-  "x-ai": "xAI",
-  deepseek: "DeepSeek",
-  qwen: "Alibaba Qwen",
-  "meta-llama": "Meta",
-  meta: "Meta",
-  mistralai: "Mistral",
-  moonshotai: "Moonshot",
-  "z-ai": "Zhipu Z.ai",
-  minimax: "MiniMax",
-  amazon: "Amazon",
-  microsoft: "Microsoft",
-  nvidia: "NVIDIA",
-  cohere: "Cohere",
-  xiaomi: "Xiaomi",
-  baidu: "Baidu",
-  tencent: "Tencent",
-  "bytedance-seed": "ByteDance Seed",
-  bytedance: "ByteDance",
-  perplexity: "Perplexity",
-  stepfun: "StepFun",
-  inclusionai: "inclusionAI",
-  "ibm-granite": "IBM Granite",
-  nousresearch: "Nous Research",
-  openrouter: "OpenRouter",
-  liquid: "Liquid AI",
-  sakana: "Sakana AI",
-  upstage: "Upstage",
-  writer: "Writer",
-  [OTHER_COMPANY]: "All other models",
-};
-
-/** Several prefixes are one company (Meta publishes under two). */
-const COMPANY_ALIASES: Readonly<Record<string, string>> = { "meta-llama": "meta" };
-
-/** Title-cases an unknown prefix: "motif-technologies" -> "Motif Technologies". */
-export function prettifyPrefix(prefix: string): string {
-  return prefix
-    .split(/[-_]+/)
-    .filter(Boolean)
-    .map((part) => (part.length <= 2 ? part.toUpperCase() : part[0]?.toUpperCase() + part.slice(1)))
-    .join(" ");
-}
+export { OTHER_COMPANY, companyLabel, prettifyPrefix } from "./companies";
 
 /** Company id from a slug: "anthropic/claude-opus-5.5-20260921" -> "anthropic". */
 export function companyIdOf(slug: string): string {
   if (slug === OTHER_SLUG) return OTHER_COMPANY;
   const prefix = (slug.split("/")[0] ?? slug).replace(/^~/, "").toLowerCase();
   if (!prefix || prefix === slug.toLowerCase()) return slug.includes("/") ? prefix : "unknown";
-  return COMPANY_ALIASES[prefix] ?? prefix;
-}
-
-export function companyLabel(companyId: string): string {
-  return COMPANY_LABELS[companyId] ?? prettifyPrefix(companyId);
+  return canonicalCompanyId(prefix);
 }
 
 const VARIANT_SUFFIX = /:[a-z0-9-]+$/i;
-const DATE_SUFFIX = /-(?:20\d{6}|\d{4})$/;
+/**
+ * Trailing release-date stamps that mark snapshots of one model: ISO `-2025-04-14` (OpenAI),
+ * compact `-20250414`, or a valid month-day `-0414`. Four digits that are not a month-day
+ * (`-2501`, `-2409`: Mistral's year-month releases, `-2507`: a Qwen re-release) are kept,
+ * because they name different releases, not snapshots.
+ */
+const DATE_SUFFIX =
+  /-(?:20\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])|20\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])|(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))$/;
 
 /** Base key for "merge variants": drops `:free`/`:batch` and a trailing date stamp. */
 export function baseSlug(slug: string): string {
@@ -214,16 +171,49 @@ export interface ModelInfo {
   isOther: boolean;
 }
 
+/**
+ * The current UTC day, still in progress. It is split off the dataset so that no statistic
+ * (DoD, WoW, anomalies, lifecycle, forecasts, growth, changepoints) ever reads a partial day;
+ * charts may show it only as a marked "provisional, day in progress" point.
+ */
+export interface ProvisionalDay {
+  date: string;
+  /** Tokens so far today, including the `other` row. */
+  total: number;
+  /** Tokens so far today per model, aligned with `Dataset.models`. */
+  series: number[];
+}
+
 export interface Dataset {
   meta: RankingsMeta;
   fetchedAt: string | null;
+  /** Complete UTC days only, ascending. The day in progress is in `provisional`. */
   dates: string[];
   models: ModelInfo[];
-  /** series[i][d] = tokens of models[i] on dates[d] (0 when not in that day's top 50). */
+  /**
+   * series[i][d] = tokens of models[i] on dates[d]. 0 means "not in that day's top 50": the
+   * value is censored (unknown, below the cut-off), not a real zero. See `censored()`.
+   */
   series: number[][];
   /** Total tokens per day, including the `other` row. */
   totals: number[];
   mergeVariants: boolean;
+  /** Today's UTC date when the dataset was built (YYYY-MM-DD). */
+  today: string;
+  provisional: ProvisionalDay | null;
+}
+
+/** UTC calendar day of an epoch time. */
+export function utcDay(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+/**
+ * A per-model series with top-50 dropouts as gaps: 0 (outside the daily top 50, so unknown)
+ * becomes null, which charts draw as a break and statistics skip.
+ */
+export function censored(values: readonly number[]): (number | null)[] {
+  return values.map((v) => (v > 0 ? v : null));
 }
 
 /** Index of model records by canonical slug, preferring the plain (no `:variant`) id. */
@@ -294,10 +284,15 @@ export function buildDataset(input: {
   models: readonly ModelRecord[];
   fetchedAt?: string | null;
   mergeVariants?: boolean;
+  /** Clock for "today" (epoch ms, default now): rows dated today or later are provisional. */
+  now?: number;
 }): Dataset {
   const mergeVariants = input.mergeVariants ?? false;
   const index = indexModels(input.models);
-  const rows = input.rows.filter((row) => Number.isFinite(row.total_tokens));
+  const today = utcDay(input.now ?? Date.now());
+  const valid = input.rows.filter((row) => Number.isFinite(row.total_tokens));
+  const rows = valid.filter((row) => row.date < today);
+  const partial = valid.filter((row) => row.date >= today);
   if (rows.length === 0) {
     return {
       meta: input.meta,
@@ -307,6 +302,8 @@ export function buildDataset(input: {
       series: [],
       totals: [],
       mergeVariants,
+      today,
+      provisional: null,
     };
   }
   let first = rows[0]?.date ?? "";
@@ -339,14 +336,15 @@ export function buildDataset(input: {
       info.createdMs = described.createdMs;
     }
     if (info.slugs.length > 0 && described.inCatalogue) {
-      // A merged key is retiring only when every catalogued variant is.
-      info.inCatalogue = true;
-      info.expiresOn =
-        info.expiresOn && described.expiresOn
+      // A merged key is retiring only when every catalogued variant is (latest date wins).
+      info.expiresOn = !info.inCatalogue
+        ? described.expiresOn
+        : info.expiresOn && described.expiresOn
           ? info.expiresOn > described.expiresOn
             ? info.expiresOn
             : described.expiresOn
           : null;
+      info.inCatalogue = true;
     }
     if (!info.slugs.includes(row.model_permaslug)) info.slugs.push(row.model_permaslug);
     const series = seriesByKey.get(described.key);
@@ -363,5 +361,29 @@ export function buildDataset(input: {
     series: models.map((m) => seriesByKey.get(m.key) ?? []),
     totals,
     mergeVariants,
+    today,
+    provisional: provisionalDay(partial, models, index, mergeVariants, today),
   };
+}
+
+/** Today's partial rows, aggregated onto the dataset's model keys (new keys are left out). */
+function provisionalDay(
+  rows: readonly RankingRow[],
+  models: readonly ModelInfo[],
+  index: Map<string, ModelRecord>,
+  mergeVariants: boolean,
+  today: string,
+): ProvisionalDay | null {
+  // Only today itself: a row dated after today comes from a skewed clock and is dropped.
+  const todays = rows.filter((row) => row.date === today);
+  if (todays.length === 0) return null;
+  const position = new Map(models.map((m, i) => [m.key, i]));
+  const series = new Array<number>(models.length).fill(0);
+  let total = 0;
+  for (const row of todays) {
+    total += row.total_tokens;
+    const i = position.get(describeModel(row.model_permaslug, index, mergeVariants).key);
+    if (i !== undefined) series[i] = (series[i] ?? 0) + row.total_tokens;
+  }
+  return { date: today, total, series };
 }

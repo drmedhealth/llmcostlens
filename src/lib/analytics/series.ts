@@ -140,3 +140,28 @@ export function smoothedRanks(
   }
   return { indices, ranks };
 }
+
+/**
+ * Trailing moving average of a per-model series that skips days outside the top 50 (0 or null,
+ * which are unknown, not zero). Null until `minObserved` of the last `window` days were
+ * observed, so a model drifting in and out of the top 50 shows a gap rather than a fake dip.
+ */
+export function observedMovingAverage(
+  values: readonly (number | null)[],
+  window = 7,
+  minObserved = 4,
+): (number | null)[] {
+  return values.map((_, i) => {
+    if (i < window - 1) return null;
+    let total = 0;
+    let n = 0;
+    for (let j = i - window + 1; j <= i; j++) {
+      const v = values[j];
+      if (v != null && v > 0) {
+        total += v;
+        n++;
+      }
+    }
+    return n >= minObserved ? total / n : null;
+  });
+}

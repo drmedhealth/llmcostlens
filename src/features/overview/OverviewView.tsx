@@ -15,6 +15,7 @@ import { companyColor } from "@/lib/viz/palette";
 import type { Dataset } from "@/lib/data/normalize";
 import { DataStatusBadge } from "@/features/data/DataStatusBadge";
 import { DataGate } from "@/features/dashboard/DataGate";
+import { provisionalNote } from "@/features/data/provisional";
 import { FilterBar } from "@/features/dashboard/FilterBar";
 import { leaderboard, slottedCompanies } from "@/features/dashboard/derive";
 import { useView } from "@/features/dashboard/useView";
@@ -129,7 +130,14 @@ function Dashboard({ ds }: { ds: Dataset }) {
 
   return (
     <div className="space-y-6">
-      <KpiStrip kpis={kpis} pricing={pricing === "ready"} />
+      <div>
+        <KpiStrip kpis={kpis} pricing={pricing === "ready"} />
+        {ds.provisional && (
+          <p className="mt-2 font-mono text-[11px] text-muted" data-testid="provisional-note">
+            {provisionalNote(ds)}
+          </p>
+        )}
+      </div>
       <div className="grid gap-6 xl:grid-cols-[1.6fr_1fr]">
         <ChartPanel
           title="Share of tokens by company"
@@ -161,7 +169,7 @@ function Dashboard({ ds }: { ds: Dataset }) {
       </div>
       <ChartPanel
         title="Model leaderboard"
-        subtitle={`Top 15 by tokens in the window${company === "all" ? "" : " for the selected company"}. Δ = rank change vs the previous ${w.end - w.start + 1} days. Badges mark New, Rising, Sunsetting and Retired models.`}
+        subtitle={`Top 15 by tokens in the window${company === "all" ? "" : " for the selected company"}. Δ = rank change vs the previous ${w.end - w.start + 1} days. Badges mark New, Rising, Sunsetting, Retired and Below-top-50 models.`}
         description={`Table of the top models. Leader: ${board[0]?.name ?? "none"} with ${compact(board[0]?.tokens ?? 0)} tokens.`}
         table={boardTable}
         notes={[TOKENIZER_CAVEAT]}

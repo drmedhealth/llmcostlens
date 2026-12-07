@@ -1,10 +1,17 @@
 {
   "name": "llmcostlens",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
+  "type": "module",
   "description": "LLMCostLens: a live, browser-only analytics dashboard of AI token usage by company and model, with estimated spend. Open data from OpenRouter (CC BY 4.0). Bring your own key.",
   "license": "MIT",
   "author": "Dr. Nilesh Panchal",
+  "funding": [
+    "https://github.com/sponsors/drmedhealth",
+    "https://ko-fi.com/drnileshlp",
+    "https://buymeacoffee.com/drnileshlp",
+    "https://llmcostlens.com/support"
+  ],
   "repository": {
     "type": "git",
     "url": "https://github.com/drmedhealth/llmcostlens.git"

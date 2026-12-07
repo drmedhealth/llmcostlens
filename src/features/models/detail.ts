@@ -1,10 +1,9 @@
 import { lifecycle, type Lifecycle } from "@/lib/analytics/lifecycle";
-import { sliceValues, type DayWindow } from "@/lib/analytics/series";
+import { observedMovingAverage, sliceValues, type DayWindow } from "@/lib/analytics/series";
 import {
   doublingDays,
   fitLogLinear,
   forecastLogLinear,
-  movingAverage,
   periodChange,
   sum,
   weeklyGrowth,
@@ -23,6 +22,7 @@ export interface ModelDetail {
   index: number;
   dates: string[];
   values: number[];
+  /** 7-day average over the days in the top 50 (days outside it are unknown, not zero). */
   ma7: (number | null)[];
   windowTokens: number;
   share: number;
@@ -58,7 +58,7 @@ export function modelDetail(ds: Dataset, index: number, w: DayWindow): ModelDeta
     index,
     dates,
     values,
-    ma7: movingAverage(full, 7).slice(w.start, w.end + 1),
+    ma7: observedMovingAverage(full, 7).slice(w.start, w.end + 1),
     windowTokens,
     share: windowTokens / (sum(sliceValues(ds.totals, w)) || 1),
     weekOverWeek: periodChange(full, 7, w.end),

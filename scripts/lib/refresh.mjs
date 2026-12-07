@@ -25,11 +25,16 @@ export const RankingsResponse = z.object({
   meta: z.object({ as_of: z.string().min(1) }).loose(),
 });
 
-/** Parses a rankings body; keeps the original `meta` block (licence requirement). */
-export function parseRankings(body) {
+/**
+ * Parses a rankings body; keeps the original `meta` block (licence requirement). With `before`
+ * (YYYY-MM-DD), rows dated on or after it are dropped: the current UTC day is still in progress,
+ * so a snapshot never ships a partial day even if the API returns one.
+ */
+export function parseRankings(body, { before } = {}) {
   const parsed = RankingsResponse.parse(body);
   return {
     data: parsed.data
+      .filter((r) => !before || r.date < before)
       .map((r) => ({
         date: r.date,
         model_permaslug: r.model_permaslug,
@@ -47,11 +52,15 @@ export function isoDate(t) {
   return new Date(t).toISOString().slice(0, 10);
 }
 
-/** Last `MAX_SPAN_DAYS` days ending today (UTC), clamped to the dataset start. */
+/**
+ * Last `MAX_SPAN_DAYS` complete days, ending YESTERDAY (UTC): today is still in progress, and a
+ * partial day would bias every "latest day" statistic. Clamped to the dataset start.
+ */
 export function rankingsWindow(now = Date.now()) {
-  const end = isoDate(now);
-  const start = isoDate(now - (MAX_SPAN_DAYS - 1) * DAY);
-  return { start: start < DATASET_START ? DATASET_START : start, end };
+  const yesterday = now - DAY;
+  const end = isoDate(yesterday);
+  const start = isoDate(yesterday - (MAX_SPAN_DAYS - 1) * DAY);
+  return { start: start < DATASET_START ? DATASET_START : start, end, today: isoDate(now) };
 }
 
 export function rankingsUrl({ start, end }) {

@@ -41,7 +41,9 @@ async function getJson(url) {
 
 async function refresh(dataset) {
   const file = resolve(dataDir, `vercel-${dataset}.json`);
-  const to = isoDate(Date.now());
+  // Complete UTC days only: today is still in progress, so the range ends yesterday.
+  const today = isoDate(Date.now());
+  const to = isoDate(Date.now() - 86_400_000);
   const pages = [];
   let license = "";
   let licenseUrl = "";
@@ -51,7 +53,7 @@ async function refresh(dataset) {
     licenseUrl = page.license_url;
     pages.push(page.rows);
   }
-  const rows = mergeVercelRows(pages);
+  const rows = mergeVercelRows(pages).filter((r) => r.date < today);
   if (rows.length === 0) throw new Error(`Vercel ${dataset}: no rows; keeping the old file.`);
   const next = vercelSnapshot({
     dataset,

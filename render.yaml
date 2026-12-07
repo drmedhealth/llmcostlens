@@ -114,3 +114,12 @@ services:
       - path: /manifest.webmanifest
         name: Content-Type
         value: application/manifest+json
+      # Extension-less metadata images from Next.js: without an explicit type a static host may
+      # serve application/octet-stream and social previews fail. Check with
+      # `curl -I https://llmcostlens.com/opengraph-image` after each deploy.
+      - path: /opengraph-image
+        name: Content-Type
+        value: image/png
+      - path: /apple-icon
+        name: Content-Type
+        value: image/png

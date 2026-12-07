@@ -10,7 +10,7 @@ const DIR = process.env.ANALYTICS_SCREENSHOT_DIR;
 /** Route -> a panel that exists once the data has loaded. */
 const ROUTES: Record<string, string> = {
   "/lifecycle": "lifecycle-timeline",
-  "/sources": "sources-rho",
+  "/sources": "sources-vercel",
   "/compare": "compare-verdict",
   "/insights": "cohort-chart",
   "/disclosures": "disclosure-timeline",

@@ -1,12 +1,20 @@
 import { describe, expect, it } from "vitest";
 
-import { dataset } from "@/test/fixtures";
+import { MODELS, dataset } from "@/test/fixtures";
 
 import { DEFAULT_PROMPT_SHARE, blendedPrice, clampShare, estimatedSpend, perMillion } from "./cost";
-import { compact, longDate, pct, signedPct, signedPoints, usd } from "./format";
+import { cappedSignedPct, compact, longDate, pct, signedPct, signedPoints, usd } from "./format";
 import { computeKpis, insights } from "./insights";
 import { lifecycle, newEntrants } from "./lifecycle";
-import { dailyShares, groupSeries, hhiSeries, lastDays, rankGroups, smoothedRanks } from "./series";
+import {
+  dailyShares,
+  groupSeries,
+  hhiSeries,
+  lastDays,
+  observedMovingAverage,
+  rankGroups,
+  smoothedRanks,
+} from "./series";
 import { ANALYST_SYSTEM, analystUserMessage, buildSummary } from "./summary";
 
 describe("cost", () => {
@@ -37,6 +45,69 @@ describe("format", () => {
     expect(signedPct(0.05)).toMatch(/^\+5\.0%$/);
     expect(signedPoints(-0.004)).toMatch(/0\.4 pp/);
     expect(longDate("2026-12-06")).toBe("6 Dec 2026");
+  });
+
+  it.each([
+    [0, "0"],
+    [9.994, "9.99"],
+    [9.996, "10"],
+    [999.4, "999"],
+    [999.6, "1.00K"],
+    [1234, "1.23K"],
+    [9_996, "10.0K"],
+    [99_960, "100K"],
+    [999_499, "999K"],
+    [999_999, "1.00M"],
+    [999.6e9, "1.00T"],
+    [999.4e15, "999Q"],
+    [2.5e18, "2.50e18"],
+    [-1234, "-1.23K"],
+  ])("compact(%s) = %s (rounds before choosing the unit)", (value, text) => {
+    expect(compact(value)).toBe(text);
+  });
+
+  it.each([
+    [0, "$0"],
+    [0.0042, "$0.0042"],
+    [0.5, "$0.50"],
+    [0.9999, "$1.00"],
+    [12.345, "$12.35"],
+    [999.99, "$999.99"],
+    [999.999, "$1.00K"],
+    [1234567, "$1.23M"],
+  ])("usd(%s) = %s", (value, text) => {
+    expect(usd(value)).toBe(text);
+  });
+
+  it("caps absurd growth for display", () => {
+    expect(cappedSignedPct(15847.9)).toBe("> +999%");
+    expect(cappedSignedPct(0.123)).toBe("+12.3%");
+    expect(cappedSignedPct(-0.5)).toBe("−50.0%");
+    expect(cappedSignedPct(null)).toBe("–");
+  });
+});
+
+describe("observed moving average", () => {
+  it("skips days outside the top 50 and leaves a gap with too few observed days", () => {
+    expect(observedMovingAverage([10, 0, 10, 10, 10, 10, 10], 7)).toEqual([
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      10,
+    ]);
+    expect(observedMovingAverage([10, 0, 0, 0, 0, 10, 10], 7)).toEqual([
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
+    expect(observedMovingAverage([2, 4, null, 6], 2, 1)).toEqual([null, 3, 4, 6]);
   });
 });
 
@@ -69,6 +140,26 @@ describe("lifecycle and entrants", () => {
   it("finds the late Google model as a new entrant", () => {
     const entrants = newEntrants(ds, 14);
     expect(entrants.map((e) => e.model.companyId)).toEqual(["google"]);
+    // Google has no catalogue record in the fixture: only its top-50 entry is known.
+    expect(entrants[0]?.basis).toBe("entered-top-50");
+  });
+  it("prefers the catalogue launch date: an old model re-entering the top 50 is not new", () => {
+    const old = dataset(true, [
+      ...MODELS,
+      {
+        id: "google/gemini-4-neon",
+        slug: "google/gemini-4-neon-20261118",
+        name: "Google: Neon",
+        created: Date.UTC(2025, 0, 1) / 1000,
+        context: null,
+        prompt: null,
+        completion: null,
+        tokenizer: null,
+        open: null,
+      },
+    ]);
+    expect(newEntrants(old, 14)).toEqual([]);
+    expect(insights(old).some((i) => i.kind === "entrant")).toBe(false);
   });
   it("reports launch, peak and censoring", () => {
     const i = ds.models.findIndex((m) => m.companyId === "anthropic");

@@ -25,12 +25,26 @@ describe("refresh helpers", () => {
     ).toThrow();
   });
 
-  it("uses a 366-day window ending today", () => {
-    const w = rankingsWindow(Date.UTC(2026, 11, 6));
-    expect(w).toEqual({ start: "2025-12-06", end: "2026-12-06" });
+  it("uses a 366-day window of complete days, ending yesterday (UTC)", () => {
+    const w = rankingsWindow(Date.UTC(2026, 11, 6, 3, 17));
+    expect(w).toEqual({ start: "2025-12-05", end: "2026-12-05", today: "2026-12-06" });
     expect(rankingsUrl(w)).toBe(
-      "https://openrouter.ai/api/v1/datasets/rankings-daily?start_date=2025-12-06&end_date=2026-12-06",
+      "https://openrouter.ai/api/v1/datasets/rankings-daily?start_date=2025-12-05&end_date=2026-12-05",
     );
+  });
+
+  it("drops a partial current day if the API returns one", () => {
+    const out = parseRankings(
+      {
+        data: [
+          { date: "2026-12-05", model_permaslug: "a/b", total_tokens: "5" },
+          { date: "2026-12-06", model_permaslug: "a/b", total_tokens: "1" },
+        ],
+        meta: { as_of: "t" },
+      },
+      { before: "2026-12-06" },
+    );
+    expect(out.data.map((r) => r.date)).toEqual(["2026-12-05"]);
   });
 
   it("ignores timestamp-only changes", () => {

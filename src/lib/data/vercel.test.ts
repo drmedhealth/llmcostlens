@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
+  OTHER_POOL,
   compareSources,
   divergence,
   linearTrend,
@@ -14,6 +15,9 @@ import {
 } from "@/lib/analytics/sources";
 import { dataset, DATES } from "@/test/fixtures";
 
+import { COMPANY_ALIASES, COMPANY_LABELS, canonicalCompanyId } from "./companies";
+import { companyIdOf } from "./normalize";
+
 import {
   VERCEL_NOTICE,
   companyShares,
@@ -23,6 +27,7 @@ import {
   mapVercelModel,
   parseVercelSnapshot,
   vercelCitation,
+  withoutPartialDays,
   type VercelRow,
 } from "./vercel";
 
@@ -39,6 +44,29 @@ describe("Vercel lab mapping", () => {
     ["Google", "google"],
   ])("%s -> %s", (lab, id) => {
     expect(labCompanyId(lab)).toBe(id);
+  });
+
+  it("ByteDance is one company in both sources (one shared table)", () => {
+    expect(labCompanyId("bytedance")).toBe("bytedance");
+    expect(companyIdOf("bytedance-seed/seed-1.6-flash")).toBe("bytedance");
+    expect(companyIdOf("bytedance/ui-tars-1.5-7b")).toBe("bytedance");
+    expect(mapVercelModel("Seed 1.6").companyId).toBe("bytedance");
+    expect(mapVercelModel("Doubao 1.5 Pro").companyId).toBe("bytedance");
+    expect(labLabel("bytedance")).toBe("ByteDance");
+  });
+
+  it("every alias in the shared table resolves to a labelled company, in both directions", () => {
+    for (const [alias, id] of Object.entries(COMPANY_ALIASES)) {
+      expect(COMPANY_LABELS[id], `${alias} -> ${id}`).toBeDefined();
+      expect(labCompanyId(alias)).toBe(id);
+      expect(companyIdOf(`${alias}/some-model`)).toBe(id);
+      expect(canonicalCompanyId(id)).toBe(id);
+    }
+  });
+
+  it("every Vercel model rule points at a labelled company", () => {
+    for (const name of ["Claude X", "GPT X", "Gemini X", "Grok X", "Qwen X", "Seed X", "Hunyuan X"])
+      expect(COMPANY_LABELS[mapVercelModel(name).companyId], name).toBeDefined();
   });
 
   it("auto-labels unknown labs", () => {
@@ -125,6 +153,30 @@ describe("Vercel snapshot parsing", () => {
     expect(vercelCitation(ok.meta)).toContain(VERCEL_NOTICE);
   });
 
+  it("drops the partial day the snapshot was fetched on", () => {
+    const snap = {
+      meta: {
+        dataset: "labs" as const,
+        license: "CC-BY-4.0",
+        license_url: "https://creativecommons.org/licenses/by/4.0/",
+        notice: VERCEL_NOTICE,
+        start_date: "2026-12-05",
+        end_date: "2026-12-07",
+      },
+      fetched_at: "2026-12-07T01:54:21.803Z",
+      rows: [
+        row("2026-12-05", "google", "tokens", 100),
+        row("2026-12-06", "google", "tokens", 100),
+        row("2026-12-07", "google", "tokens", 100),
+      ],
+    };
+    const out = withoutPartialDays(snap);
+    expect(out.rows.map((r) => r.date)).toEqual(["2026-12-05", "2026-12-06"]);
+    expect(out.meta.end_date).toBe("2026-12-06");
+    const undated = { ...snap, fetched_at: null };
+    expect(withoutPartialDays(undated)).toBe(undated);
+  });
+
   it("sums labs that map to one company and converts percent to fractions", () => {
     const s = companyShares(
       [
@@ -144,7 +196,8 @@ describe("Vercel snapshot parsing", () => {
 
 describe("OpenRouter vs Vercel", () => {
   const ds = dataset();
-  // Fixture shares on day 0 (identified tokens, `other` excluded): Anthropic 1000/1900, OpenAI 900/1900.
+  // Fixture day 0, all tokens: Anthropic 1000, OpenAI 900 (800 + 100 free), other row 300.
+  const total0 = 2200;
   const d0 = DATES[0] ?? "";
   const d1 = DATES[1] ?? "";
   const rows = [
@@ -158,25 +211,43 @@ describe("OpenRouter vs Vercel", () => {
     row("2020-01-01", "anthropic", "tokens", 100),
   ];
 
-  it("takes OpenRouter shares of identified tokens", () => {
+  it("takes OpenRouter shares of ALL tokens (the other row in the denominator)", () => {
     const or = openRouterCompanyShares(ds);
-    expect(or.get("anthropic")?.[0]).toBeCloseTo(1000 / 1900, 12);
+    expect(or.get("anthropic")?.[0]).toBeCloseTo(1000 / total0, 12);
     expect(or.has("other")).toBe(false);
   });
 
-  it("aligns on common dates and measures the gap in points", () => {
+  it("names only companies in both sources and pools the rest into Other on each side", () => {
     const cmp = compareSources(ds, rows);
     expect(cmp.dates).toEqual([d0, d1]);
-    expect(cmp.companies[0]?.id).toBe("anthropic");
-    expect(divergence(cmp, "anthropic")[0]).toBeCloseTo(0.6 - 1000 / 1900, 12);
+    // Google has no OpenRouter tokens on these dates, so it is pooled, not named.
+    expect(cmp.companies.map((c) => c.id)).toEqual(["anthropic", "openai"]);
+    expect(cmp.openrouter.get(OTHER_POOL)?.[0]).toBeCloseTo(300 / total0, 12);
+    expect(cmp.vercel.get(OTHER_POOL)?.[1]).toBeCloseTo(0.2, 12);
+    for (const side of [cmp.openrouter, cmp.vercel])
+      for (let d = 0; d < cmp.dates.length; d++) {
+        let t = 0;
+        for (const series of side.values()) t += series[d] ?? 0;
+        expect(t).toBeCloseTo(1, 12);
+      }
+    expect(divergence(cmp, "anthropic")[0]).toBeCloseTo(0.6 - 1000 / total0, 12);
   });
 
-  it("Spearman per day over companies present in either source (null under 3)", () => {
-    const cmp = compareSources(ds, rows);
+  it("Spearman per day over the shared companies only (null under 3)", () => {
+    const d35 = DATES[35] ?? "";
+    const cmp = compareSources(ds, [
+      ...rows,
+      row(d35, "anthropic", "tokens", 20),
+      row(d35, "openai", "tokens", 50),
+      row(d35, "google", "tokens", 30),
+      row(d35, "zai", "tokens", 0.5),
+    ]);
     const rho = rankAgreement(cmp);
-    expect(rho[0]).toBeNull();
-    // Day 1: OpenRouter A > O > G (G = 0), Vercel O > A > G: d = (1, -1, 0), rho = 1 - 6*2/24 = 0.5.
-    expect(rho[1]).toBeCloseTo(0.5, 12);
+    expect(cmp.companies.map((c) => c.id).sort()).toEqual(["anthropic", "google", "openai"]);
+    // Day d0: Google shared but 0 on both sides that day; the order A > O on both, G tied last.
+    expect(rho[0]).toBeCloseTo(1, 12);
+    // d35: OpenRouter A > O > G, Vercel O > G > A: d = (2, -1, -1), rho = 1 - 6 * 6 / 24 = -0.5.
+    expect(rho[cmp.dates.indexOf(d35)]).toBeCloseTo(-0.5, 12);
   });
 
   it("spend share over token share says who earns more per token", () => {

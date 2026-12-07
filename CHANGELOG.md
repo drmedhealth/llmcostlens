@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-06
+
 ### Added
 
 - `/compare`: 2 to 4 models with indexed growth, share, rank, live prices, 7-day averages, a
@@ -13,12 +15,40 @@ All notable changes to this project are documented here. The format follows
 - `/lifecycle`: New / Rising / Sunsetting / Retired / Stable statuses from tested rules, feeds,
   swimlane timeline and launch/retire markers; badges in the models table, leaderboard and
   model detail.
-- `/insights`: rolling-median + MAD robust anomalies, binary-segmentation + BIC changepoints,
+- `/insights`: rolling-median + MAD robust anomalies, BIC-penalised changepoints,
   growth decomposition waterfall, launch cohorts, HHI / top-1 / top-3 / Gini over time.
 - `/sources`: Vercel AI Gateway leaderboard data (CC BY 4.0, committed snapshots) beside
   OpenRouter, with divergence, daily Spearman rank agreement and spend vs token share.
 - Daily Vercel refresh in the data workflow (runs with or without the OpenRouter secret).
 - URL state (window, company, merge, models) on dashboard routes and a Copy link button.
+
+### Fixed
+
+- Lifecycle: a model is Retired only when it is absent from the live catalogue or its announced
+  expiration date has passed (an expiration date now wins over a run of zero days). New "Below
+  top 50" status for catalogued models outside the top 50 for 7+ days, and "Status unknown"
+  instead of Retired when the catalogue lookup fails. New entrants prefer the catalogue launch
+  date and say when a date is only the first day in the top 50.
+- The current UTC day is provisional everywhere: the daily job ends at yesterday, the Vercel
+  snapshot's partial day is dropped, and live mode shows today only as a dashed marker and a
+  KPI footnote, outside every statistic.
+- Days outside the top 50 are censored, not zero: no anomalies on them (exits are logged
+  instead), gaps in charts, and 7-day averages over observed days only.
+- Changepoints: segmented linear regression on log tokens (optimal partitioning, BIC penalty,
+  robust autocorrelation-aware sigma). Smooth exponential growth no longer yields regimes.
+- Compare: growth needs 28 days of history and 21 days in the top 50 ("too new to estimate"
+  otherwise), displayed percentages are capped, and the verdict handles all-shrinking sets.
+- Sources: like with like (shared companies named, the rest pooled into Other on each side,
+  shares of all tokens), one shared company mapping table (ByteDance Seed / Doubao fixed),
+  Spearman over shared companies, and Vercel-only views in sample mode.
+- Static pages no longer fetch the rankings or call OpenRouter; data loads only on dashboard
+  routes.
+- Variant merging no longer strips version numbers such as `-1024`; compact numbers no longer
+  print "1000K" at unit boundaries; exact small-df t quantiles; live polling resumes after the
+  daily budget resets; live refreshes keep the snapshot's window in the data meta.
+- Hosting and CI: image Content-Type for the Open Graph and Apple icons on Render; the data
+  workflow runs with least privilege (read-only fetch job without install scripts or persisted
+  credentials, validation against the browser schemas, a separate write-only commit job).
 
 ### Changed
 

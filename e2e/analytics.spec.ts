@@ -27,9 +27,16 @@ test("lifecycle shows status counts, feeds, a timeline and a trend with markers"
 }) => {
   await page.goto("/lifecycle");
   await expect(page.getByTestId("status-counts")).toContainText("Retired");
-  for (const feed of ["feed-arrivals", "feed-rising", "feed-sunsets", "feed-retirements"])
+  for (const feed of [
+    "feed-arrivals",
+    "feed-rising",
+    "feed-sunsets",
+    "feed-retirements",
+    "feed-below-top",
+  ])
     await expect(page.getByTestId(feed)).toBeVisible();
-  // The mocked catalogue lists 8 models, so others read as absent from it (Retired).
+  // The mocked catalogue lists 8 models, so the others are absent from it: Retired (only absence
+  // from the catalogue or a passed expiration date retires a model, never a run of zero days).
   await expect(
     page.getByTestId("feed-retirements").getByTestId("status-badge").first(),
   ).toBeVisible();
@@ -51,22 +58,42 @@ test("status badges appear in the models table and the leaderboard", async ({ pa
   await expect(page.getByTestId("leaderboard").getByTestId("status-badge").first()).toBeVisible();
 });
 
-test("sources compares OpenRouter and Vercel with both citations and the caveat", async ({
+test("sources in sample mode shows only the Vercel views, with a note and the caveat", async ({
   page,
 }) => {
   await page.goto("/sources");
   await expect(page.getByText("Different marketplaces, different customers").first()).toBeVisible();
-  const or = await reveal(page, "sources-openrouter");
-  await expect(or.getByTestId("citation").first()).toContainText("SAMPLE DATA");
-  await expect(or.getByTestId("citation").nth(1)).toContainText("AI Gateway Leaderboard Data");
-  await expect(or.getByTestId("citation").nth(1)).toContainText("CC BY 4.0");
-  await reveal(page, "sources-vercel");
-  await reveal(page, "sources-divergence");
-  const rho = await reveal(page, "sources-rho");
-  await expect(rho).toContainText("Spearman");
-  await tableRoundTrip(page, "sources-rho", "Spearman ρ");
+  await expect(page.getByTestId("sources-sample-note")).toBeVisible();
+  const vercel = await reveal(page, "sources-vercel");
+  await expect(vercel.getByTestId("citation").first()).toContainText("AI Gateway Leaderboard Data");
+  await expect(vercel.getByTestId("citation").first()).toContainText("CC BY 4.0");
   await tableRoundTrip(page, "sources-earn", "Spend ÷ tokens");
   await reveal(page, "sources-models");
+  // Sample OpenRouter data is synthetic: no cross-source comparison is drawn from it.
+  for (const id of ["sources-openrouter", "sources-divergence", "sources-rho"])
+    await expect(page.getByTestId(id)).toHaveCount(0);
+});
+
+test("static pages make no rankings or OpenRouter request", async ({ page }) => {
+  const data: string[] = [];
+  page.on("request", (req) => {
+    const url = req.url();
+    if (/\/data\/(rankings|vercel-[a-z]+)\.json|openrouter\.ai/.test(url)) data.push(url);
+  });
+  for (const path of [
+    "/privacy",
+    "/terms",
+    "/support",
+    "/settings",
+    "/methodology",
+    "/disclosures",
+    "/no-such-page",
+  ]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+  }
+  await page.waitForLoadState("networkidle");
+  expect(data).toEqual([]);
 });
 
 test("compare defaults to three models and keeps the selection in ?m=", async ({ page }) => {

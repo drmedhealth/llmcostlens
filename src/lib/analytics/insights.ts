@@ -174,7 +174,10 @@ export function insights(ds: Dataset, limit = 8): Insight[] {
     out.push({
       id: `new-${entrant.model.key}`,
       kind: "entrant",
-      title: `New entrant: ${entrant.model.name}`,
+      title:
+        entrant.basis === "created"
+          ? `New model: ${entrant.model.name}`
+          : `Entered the top 50: ${entrant.model.name}`,
       detail:
         t > 0
           ? `First in the daily top 50 on ${longDate(entrant.firstSeen)}; ${compact(t)} tokens in the last 7 days.`

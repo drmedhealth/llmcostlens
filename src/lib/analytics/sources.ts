@@ -1,33 +1,44 @@
-import { companyLabel, OTHER_COMPANY, type Dataset } from "@/lib/data/normalize";
+import { OTHER_COMPANY, companyLabel, type Dataset } from "@/lib/data/normalize";
 import { companyShares, type VercelRow } from "@/lib/data/vercel";
 
 import { spearman } from "./resample";
 import { groupSeries } from "./series";
-import { mean, sum } from "./stats";
+import { mean } from "./stats";
 
 /**
- * OpenRouter vs Vercel AI Gateway, aligned by company and date. OpenRouter shares are taken of
- * identified tokens (its `other` row, models outside the daily top 50, has no company), so both
- * sources are "share of the tokens we can attribute to a company".
+ * OpenRouter vs Vercel AI Gateway, aligned by company and date, like with like:
+ *
+ * - Both sides are shares of that source's TOTAL tokens (OpenRouter's total includes its `other`
+ *   row, the models outside the daily top 50; Vercel's lab shares already cover every lab).
+ * - Only companies present in both sources over the compared dates are shown by name. Every other
+ *   company, plus OpenRouter's unattributed long tail, is pooled into one "Other" bucket on each
+ *   side, so both sides sum to 100% over the same set of names.
+ * - Divergence and rank agreement are computed over the shared companies only.
+ *
+ * Company ids come from the one shared mapping table (`companies.ts`).
  */
+
+/** Key of the pooled bucket on each side. */
+export const OTHER_POOL = "__other";
+export const OTHER_POOL_LABEL = "Other (not in both sources)";
 
 export interface SourceComparison {
   /** Dates present in both sources, ascending. */
   dates: string[];
+  /** Companies present in both sources, by average share (the pool is not listed). */
   companies: { id: string; label: string }[];
-  /** Company id -> daily share (0..1) on `dates`. */
+  /** Company id (and OTHER_POOL) -> daily share (0..1) of the source's total on `dates`. */
   openrouter: Map<string, number[]>;
   vercel: Map<string, number[]>;
 }
 
-/** Daily OpenRouter company shares of identified tokens, keyed by company id. */
+/** Daily OpenRouter company shares of ALL tokens (the `other` row is in the denominator). */
 export function openRouterCompanyShares(ds: Dataset): Map<string, number[]> {
   const groups = groupSeries(ds, "company").filter((g) => g.key !== OTHER_COMPANY);
-  const totals = ds.dates.map((_, d) => sum(groups.map((g) => g.values[d] ?? 0)));
   return new Map(
     groups.map((g) => [
       g.key,
-      g.values.map((v, d) => ((totals[d] ?? 0) > 0 ? v / (totals[d] ?? 1) : 0)),
+      g.values.map((v, d) => ((ds.totals[d] ?? 0) > 0 ? v / (ds.totals[d] ?? 1) : 0)),
     ]),
   );
 }
@@ -38,26 +49,38 @@ export function compareSources(ds: Dataset, vercelRows: readonly VercelRow[]): S
   const orIndex = new Map(ds.dates.map((d, i) => [d, i]));
   const vIndex = new Map(v.dates.map((d, i) => [d, i]));
   const dates = ds.dates.filter((d) => vIndex.has(d));
-  const ids = new Set<string>([...orAll.keys(), ...v.byCompany.keys()]);
+  const align = (series: readonly number[] | undefined, index: Map<string, number>) =>
+    dates.map((d) => series?.[index.get(d) ?? -1] ?? 0);
+  const present = (series: readonly number[]) => series.some((x) => x > 0);
+
+  const shared: string[] = [];
+  for (const [id, series] of orAll) {
+    if (id === OTHER_COMPANY) continue;
+    const a = align(series, orIndex);
+    const b = align(v.byCompany.get(id), vIndex);
+    if (present(a) && present(b)) shared.push(id);
+  }
+
   const openrouter = new Map<string, number[]>();
   const vercel = new Map<string, number[]>();
-  for (const id of ids) {
-    const a = orAll.get(id);
-    const b = v.byCompany.get(id);
-    openrouter.set(
-      id,
-      dates.map((d) => a?.[orIndex.get(d) ?? -1] ?? 0),
-    );
-    vercel.set(
-      id,
-      dates.map((d) => b?.[vIndex.get(d) ?? -1] ?? 0),
-    );
+  for (const id of shared) {
+    openrouter.set(id, align(orAll.get(id), orIndex));
+    vercel.set(id, align(v.byCompany.get(id), vIndex));
   }
-  // Order companies by their average share across both sources.
-  const companies = [...ids]
+  // The pool is whatever the shared companies leave: the rest of each source's total.
+  const pool = (named: Map<string, number[]>) =>
+    dates.map((_, d) => {
+      let t = 0;
+      for (const series of named.values()) t += series[d] ?? 0;
+      return Math.max(0, 1 - t);
+    });
+  openrouter.set(OTHER_POOL, pool(openrouter));
+  vercel.set(OTHER_POOL, pool(vercel));
+
+  const companies = shared
     .map((id) => ({
       id,
-      label: v.labels.get(id) && !orAll.has(id) ? (v.labels.get(id) ?? id) : companyLabel(id),
+      label: companyLabel(id),
       weight: mean(openrouter.get(id) ?? []) + mean(vercel.get(id) ?? []),
     }))
     .sort((x, y) => y.weight - x.weight)
@@ -73,19 +96,17 @@ export function divergence(cmp: SourceComparison, id: string): number[] {
 }
 
 /**
- * Spearman's rho per day between the two sources' company rankings. Companies with a share in
- * either source that day take part (a company absent from one source ranks last there, tied).
+ * Spearman's rho per day between the two sources' rankings of the companies present in both
+ * (the pooled Other bucket is left out: it is not a company). Null with fewer than 3.
  */
 export function rankAgreement(cmp: SourceComparison): (number | null)[] {
-  return cmp.dates.map((_, d) => {
-    const ids = cmp.companies
-      .map((c) => c.id)
-      .filter((id) => (cmp.openrouter.get(id)?.[d] ?? 0) > 0 || (cmp.vercel.get(id)?.[d] ?? 0) > 0);
-    return spearman(
+  const ids = cmp.companies.map((c) => c.id);
+  return cmp.dates.map((_, d) =>
+    spearman(
       ids.map((id) => cmp.openrouter.get(id)?.[d] ?? 0),
       ids.map((id) => cmp.vercel.get(id)?.[d] ?? 0),
-    );
-  });
+    ),
+  );
 }
 
 export interface LinearTrend {

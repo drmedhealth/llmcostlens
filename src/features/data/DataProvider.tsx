@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 
 import {
   POLL_WINDOW_DAYS,
@@ -23,6 +24,8 @@ import { loadSnapshot } from "@/lib/data/snapshot";
 import { loadApiKey } from "@/lib/crypto/keyStore";
 import { useDataStore } from "@/stores/dataStore";
 import { useSettingsStore } from "@/stores/settingsStore";
+
+import { isDataRoute } from "./dataRoutes";
 
 const DatasetContext = createContext<Dataset | null>(null);
 
@@ -76,19 +79,52 @@ async function smallPoll(signal?: AbortSignal) {
   const start = addDays(end, -(POLL_WINDOW_DAYS - 1));
   const response = await fetchRankings({ apiKey, start, end, signal });
   const state = useDataStore.getState();
+  // The poll's own meta describes only its 2-day window: keep the full range from the 366-day
+  // fetch and take only the new as-of time (and version) from the poll.
+  const base = state.meta ?? response.meta;
   state.setLiveData(mergeRows(state.rows, response.data), {
-    ...(state.meta ?? {}),
-    ...response.meta,
+    ...base,
+    as_of: response.meta.as_of,
+    ...(response.meta.version !== undefined ? { version: response.meta.version } : {}),
+    start_date: base.start_date ?? response.meta.start_date,
+    end_date:
+      base.end_date && response.meta.end_date && response.meta.end_date > base.end_date
+        ? response.meta.end_date
+        : (base.end_date ?? response.meta.end_date),
   });
 }
 
-/** Loads the snapshot, refreshes public pricing, and runs live mode when an OpenRouter key exists. */
+/**
+ * Loads the snapshot, refreshes public pricing, and runs live mode when an OpenRouter key exists,
+ * but only once a page wants data (a data route, or a component reading the dataset). Static
+ * pages make no data request at all.
+ */
 function DataLoader() {
   const hasKey = useSettingsStore((s) => Boolean(s.storedKeys.openrouter));
   const keysLoaded = useSettingsStore((s) => s.keysLoaded);
   const liveInterval = useSettingsStore((s) => s.liveInterval);
+  const wanted = useDataStore((s) => s.wanted);
+  const pathname = usePathname();
 
   useEffect(() => {
+    if (isDataRoute(pathname)) useDataStore.getState().requestData();
+  }, [pathname]);
+
+  // Saving a key (a user action, e.g. on /settings) turns live mode on straight away. A key that
+  // was already stored when the page loaded does not: static pages stay request-free.
+  const keySeen = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (!keysLoaded) return;
+    if (keySeen.current === false && hasKey) useDataStore.getState().requestData();
+    keySeen.current = hasKey;
+  }, [keysLoaded, hasKey]);
+
+  useEffect(() => {
+    useDataStore.getState().setLive({ requestsToday: readRequestCount(storage()) });
+  }, []);
+
+  useEffect(() => {
+    if (!wanted) return;
     let cancelled = false;
     loadSnapshot()
       .then((rankings) => {
@@ -117,16 +153,15 @@ function DataLoader() {
     };
     getModels(false);
     useDataStore.getState().setRetryModels(() => getModels(true));
-    useDataStore.getState().setLive({ requestsToday: readRequestCount(storage()) });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [wanted]);
 
   // Live mode: full fetch once, then small polls at the chosen interval.
   const hadLiveData = useDataStore((s) => s.source === "live");
   useEffect(() => {
-    if (!keysLoaded) return;
+    if (!keysLoaded || !wanted) return;
     const store = useDataStore.getState();
     if (!hasKey) {
       store.setRefreshNow(null);
@@ -171,7 +206,7 @@ function DataLoader() {
     };
     // hadLiveData is read once per activation on purpose.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasKey, keysLoaded, liveInterval]);
+  }, [hasKey, keysLoaded, liveInterval, wanted]);
 
   return null;
 }
@@ -194,7 +229,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** The current dataset, or null while the snapshot loads. */
+/**
+ * The current dataset, or null while the snapshot loads. Calling it is what asks for the data:
+ * the snapshot and catalogue are fetched lazily, on the first component that needs them.
+ */
 export function useDataset(): Dataset | null {
+  useEffect(() => {
+    useDataStore.getState().requestData();
+  }, []);
   return useContext(DatasetContext);
 }

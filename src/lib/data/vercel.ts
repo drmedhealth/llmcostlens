@@ -1,6 +1,12 @@
 import { z } from "zod";
 
-import { companyIdOf, companyLabel, prettifyPrefix } from "./normalize";
+import {
+  COMPANY_ALIASES,
+  canonicalCompanyId,
+  companyLabel,
+  isKnownCompany,
+  prettifyPrefix,
+} from "./companies";
 import type { FetchLike } from "./openrouter";
 import { IsoDateSchema } from "./schemas";
 
@@ -61,7 +67,21 @@ export async function loadVercel(
   if (!response.ok) throw new Error(`Could not load ${path} (${response.status}).`);
   const parsed = VercelSnapshotSchema.safeParse(await response.json());
   if (!parsed.success) throw new Error(`${path} is not in the expected format.`);
-  return parsed.data;
+  return withoutPartialDays(parsed.data);
+}
+
+/**
+ * Drops rows dated on or after the UTC day the snapshot was fetched: that day was still in
+ * progress, so its shares cover only part of a day.
+ */
+export function withoutPartialDays(snapshot: VercelSnapshot): VercelSnapshot {
+  const cutoff = snapshot.fetched_at?.slice(0, 10);
+  if (!cutoff || !/^\d{4}-\d{2}-\d{2}$/.test(cutoff)) return snapshot;
+  const rows = snapshot.rows.filter((r) => r.date < cutoff);
+  if (rows.length === snapshot.rows.length) return snapshot;
+  let end: string | null = null;
+  for (const r of rows) if (end === null || r.date > end) end = r.date;
+  return { ...snapshot, rows, meta: { ...snapshot.meta, end_date: end } };
 }
 
 /** The citation line for Vercel data, with the snapshot's own dates. */
@@ -73,52 +93,22 @@ export function vercelCitation(meta?: VercelSnapshot["meta"]): string {
 // ---------- Name mapping ----------
 
 /**
- * Vercel lab ids -> this app's company ids (the OpenRouter slug prefixes). Labs not listed fall
- * back to auto-labelling: the lab id is used as the company id and title-cased for display, the
- * same way an unknown OpenRouter prefix is handled, so a new lab appears without a code change.
+ * Vercel lab ids -> this app's company ids. Both sources resolve through the one shared table in
+ * `companies.ts` (for example Vercel `bytedance` and OpenRouter `bytedance-seed` are both
+ * ByteDance). Labs not in the table keep their id and are title-cased for display, the same way an
+ * unknown OpenRouter prefix is handled, so a new lab appears without a code change.
  */
-export const VERCEL_LAB_MAP: Readonly<Record<string, string>> = {
-  anthropic: "anthropic",
-  openai: "openai",
-  google: "google",
-  xai: "x-ai",
-  "x-ai": "x-ai",
-  spacexai: "x-ai",
-  deepseek: "deepseek",
-  alibaba: "qwen",
-  qwen: "qwen",
-  zai: "z-ai",
-  "z-ai": "z-ai",
-  zhipu: "z-ai",
-  meta: "meta",
-  mistral: "mistralai",
-  moonshotai: "moonshotai",
-  moonshot: "moonshotai",
-  minimax: "minimax",
-  amazon: "amazon",
-  nvidia: "nvidia",
-  cohere: "cohere",
-  xiaomi: "xiaomi",
-  perplexity: "perplexity",
-  stepfun: "stepfun",
-  inclusionai: "inclusionai",
-  bytedance: "bytedance",
-  tencent: "tencent",
-  liquid: "liquid",
-  sakana: "sakana",
-  microsoft: "microsoft",
-};
+export const VERCEL_LAB_MAP: Readonly<Record<string, string>> = COMPANY_ALIASES;
 
 /** Company id for a Vercel lab id. */
 export function labCompanyId(lab: string): string {
-  const id = lab.trim().toLowerCase();
-  return VERCEL_LAB_MAP[id] ?? companyIdOf(`${id}/x`);
+  return canonicalCompanyId(lab);
 }
 
 /** Display label for a Vercel lab id (known companies use the app's label). */
 export function labLabel(lab: string): string {
   const id = labCompanyId(lab);
-  return VERCEL_LAB_MAP[lab.trim().toLowerCase()] ? companyLabel(id) : prettifyPrefix(id);
+  return isKnownCompany(id) ? companyLabel(id) : prettifyPrefix(id);
 }
 
 /**
@@ -143,7 +133,7 @@ export const VERCEL_MODEL_RULES: readonly [RegExp, string][] = [
   [/^mimo\b/i, "xiaomi"],
   [/^step\b/i, "stepfun"],
   [/^sonar\b/i, "perplexity"],
-  [/^(doubao|seed)\b/i, "bytedance-seed"],
+  [/^(doubao|seed)\b/i, "bytedance"],
   [/^hunyuan\b/i, "tencent"],
 ];
 
@@ -164,8 +154,9 @@ export function mapVercelModel(name: string): MappedModel {
     if (pattern.test(trimmed))
       return { name: trimmed, companyId, company: companyLabel(companyId), mapped: true };
   }
-  const first = (trimmed.split(/\s+/)[0] ?? trimmed).toLowerCase();
-  return { name: trimmed, companyId: first, company: prettifyPrefix(first), mapped: false };
+  const first = canonicalCompanyId(trimmed.split(/\s+/)[0] ?? trimmed);
+  const company = isKnownCompany(first) ? companyLabel(first) : prettifyPrefix(first);
+  return { name: trimmed, companyId: first, company, mapped: false };
 }
 
 // ---------- Series ----------

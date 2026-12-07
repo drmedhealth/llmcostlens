@@ -15,21 +15,22 @@ import {
   GROWTH_DAYS,
   MAX_COMPARE,
   MIN_COMPARE,
+  MIN_DAYS_IN_TOP,
+  MIN_HISTORY_DAYS,
   compareEntries,
   indexedGrowth,
   parseModelParam,
   verdict,
 } from "@/lib/analytics/compare";
 import { perMillion } from "@/lib/analytics/cost";
-import { compact, pct, signedPct, usd } from "@/lib/analytics/format";
+import { cappedSignedPct, compact, pct, usd } from "@/lib/analytics/format";
 import {
   groupSeries,
+  observedMovingAverage,
   rankGroups,
   smoothedRanks,
-  sliceValues,
   type DayWindow,
 } from "@/lib/analytics/series";
-import { movingAverage } from "@/lib/analytics/stats";
 import { TOKENIZER_CAVEAT } from "@/lib/config/site";
 import type { Dataset } from "@/lib/data/normalize";
 import { companyColor } from "@/lib/viz/palette";
@@ -200,7 +201,8 @@ function Comparison({
       ),
     [ds, picks, w],
   );
-  const lines = useMemo(() => verdict(entries), [entries]);
+  const promptShare = useSettingsStore((s) => s.promptShare);
+  const lines = useMemo(() => verdict(entries, promptShare), [entries, promptShare]);
   const dates = useMemo(() => ds.dates.slice(w.start, w.end + 1), [ds, w]);
 
   const indexed = useMemo(
@@ -216,25 +218,23 @@ function Comparison({
     values: Array.from({ length: maxLen }, (_, d) => indexed[i]?.[d] ?? null),
   }));
 
+  // Days outside the top 50 are unknown, not zero: averages use observed days and leave gaps.
   const shareSeries = picks.map((p) => {
     const share = (ds.series[p.index] ?? []).map((v, d) =>
-      (ds.totals[d] ?? 0) > 0 ? v / (ds.totals[d] ?? 1) : 0,
+      v > 0 && (ds.totals[d] ?? 0) > 0 ? v / (ds.totals[d] ?? 1) : null,
     );
     return {
       key: p.key,
       label: p.name,
       color: p.color,
-      values: sliceValues(
-        movingAverage(share, 7).map((v) => v ?? 0),
-        w,
-      ),
+      values: observedMovingAverage(share, 7).slice(w.start, w.end + 1),
     };
   });
   const maSeries = picks.map((p) => ({
     key: p.key,
     label: p.name,
     color: p.color,
-    values: movingAverage(ds.series[p.index] ?? [], 7).slice(w.start, w.end + 1),
+    values: observedMovingAverage(ds.series[p.index] ?? [], 7).slice(w.start, w.end + 1),
   }));
   const annotations: Annotation[] = markers
     ? picks.flatMap((p) => {
@@ -286,7 +286,8 @@ function Comparison({
         ]
       : [];
   });
-  const growthNote = `Weekly growth = exp(mean of daily week-over-week log ratios over the last ${GROWTH_DAYS} days) − 1. Band: 90% moving-block bootstrap (blocks of 7 days, ${BOOTSTRAP_RESAMPLES.toLocaleString("en-US")} resamples, seeded per model, so it is identical on every load).`;
+  const growthNote = `Weekly growth = exp(mean of daily week-over-week log ratios over the last ${GROWTH_DAYS} days, using days in the top 50 on both ends) − 1. Band: 90% moving-block bootstrap (blocks of 7 days, ${BOOTSTRAP_RESAMPLES.toLocaleString("en-US")} resamples, seeded per model, so it is identical on every load). Shown only after ${MIN_HISTORY_DAYS} days of history with ${MIN_DAYS_IN_TOP} of the last ${GROWTH_DAYS} days in the top 50; otherwise "too new to estimate".`;
+  const tooNew = entries.filter((e) => !e.growth);
 
   if (picks.length < MIN_COMPARE) {
     return (
@@ -365,7 +366,7 @@ function Comparison({
         </ChartPanel>
         <ChartPanel
           title="Share of all tokens"
-          subtitle="7-day average of each model's daily share of all OpenRouter tokens in the window."
+          subtitle="7-day average of each model's daily share of all OpenRouter tokens, over the days it was in the top 50 (gaps: outside the top 50)."
           description="Share of total tokens over time for the selected models."
           table={{
             columns: [
@@ -374,7 +375,9 @@ function Comparison({
             ],
             rows: dates.map((date, d) => ({
               date,
-              ...Object.fromEntries(shareSeries.map((s) => [s.key, pct(s.values[d] ?? 0, 2)])),
+              ...Object.fromEntries(
+                shareSeries.map((s) => [s.key, s.values[d] == null ? null : pct(s.values[d], 2)]),
+              ),
             })),
           }}
           notes={[TOKENIZER_CAVEAT]}
@@ -418,7 +421,7 @@ function Comparison({
         </ChartPanel>
         <ChartPanel
           title="7-day average tokens"
-          subtitle="Trailing 7-day mean of daily tokens."
+          subtitle="Trailing 7-day mean of daily tokens over the days in the top 50 (gaps: outside the top 50)."
           description="Seven-day average of daily tokens for each selected model."
           table={{
             columns: [
@@ -451,7 +454,7 @@ function Comparison({
         <ChartPanel
           title="Weekly growth with a 90% bootstrap band"
           subtitle="Dot = estimate, whiskers = 90% band. A band that crosses zero means the direction is uncertain."
-          description={`Weekly growth estimates: ${entries.map((e) => `${e.name} ${signedPct(e.growth?.weekly)}`).join(", ")}.`}
+          description={`Weekly growth estimates: ${entries.map((e) => `${e.name} ${e.growth ? cappedSignedPct(e.growth.weekly) : "too new to estimate"}`).join(", ")}.`}
           table={{
             columns: [
               { key: "model", label: "Model" },
@@ -462,16 +465,23 @@ function Comparison({
             ],
             rows: entries.map((e) => ({
               model: e.name,
-              weekly: signedPct(e.growth?.weekly),
-              lower: signedPct(e.growth?.lower),
-              upper: signedPct(e.growth?.upper),
+              weekly: e.growth ? cappedSignedPct(e.growth.weekly) : "too new to estimate",
+              lower: e.growth ? cappedSignedPct(e.growth.lower) : null,
+              upper: e.growth ? cappedSignedPct(e.growth.upper) : null,
               n: e.growth?.n ?? null,
             })),
           }}
-          notes={[growthNote]}
+          notes={[
+            growthNote,
+            ...tooNew.map((e) => `${e.name}: ${e.growthNote ?? "too new to estimate"}.`),
+          ]}
           testId="compare-growth"
         >
-          <IntervalChart data={intervals} format={(v) => signedPct(v, 0)} />
+          {intervals.length > 0 ? (
+            <IntervalChart data={intervals} format={(v) => cappedSignedPct(v, 9.99, 0)} />
+          ) : (
+            <p className="text-sm text-muted">Too new to estimate for every selected model.</p>
+          )}
         </ChartPanel>
         <ChartPanel
           title="List prices (live)"

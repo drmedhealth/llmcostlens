@@ -1,4 +1,13 @@
-import { Archive, Hourglass, Minus, Sparkles, TrendingUp, type LucideIcon } from "lucide-react";
+import {
+  Archive,
+  ArrowDownToLine,
+  CircleQuestionMark,
+  Hourglass,
+  Minus,
+  Sparkles,
+  TrendingUp,
+  type LucideIcon,
+} from "lucide-react";
 
 import { STATUS_LABELS, type LifecycleStatus, type ModelStatus } from "@/lib/analytics/lifecycle";
 import { cn } from "@/lib/utils/cn";
@@ -8,6 +17,8 @@ const ICONS: Record<LifecycleStatus, LucideIcon> = {
   rising: TrendingUp,
   sunsetting: Hourglass,
   retired: Archive,
+  "below-top-50": ArrowDownToLine,
+  unknown: CircleQuestionMark,
   stable: Minus,
 };
 
@@ -16,6 +27,9 @@ const TONE: Record<LifecycleStatus, string> = {
   rising: "border-ok/70 text-ink",
   sunsetting: "border-warn/70 text-ink",
   retired: "border-line text-muted",
+  // Data-visibility statuses: deliberately quiet, they are not lifecycle events.
+  "below-top-50": "border-dashed border-line/60 text-muted",
+  unknown: "border-dashed border-line/60 text-muted",
   stable: "border-line/50 text-muted",
 };
 

@@ -22,17 +22,27 @@ Open data from OpenRouter, honest statistics, 3D views, and no server. Bring you
   company filter) with a heatmap alternative.
 - **Compare** (`/compare?m=a,b,c`): 2 to 4 models side by side. Indexed growth (launch = 100),
   share and rank over time, live prices, 7-day averages, 28-day growth with a seeded
-  moving-block bootstrap 90% interval and a deterministic verdict.
-- **Lifecycle** (`/lifecycle`): every model is New, Rising, Sunsetting, Retired or Stable by
-  tested rules that recompute on each refresh. Feeds, a swimlane timeline and launch/retire
-  markers on the trend chart. Badges (icon + text) also appear in the models table, the
-  leaderboard and model detail.
-- **Insights** (`/insights`): robust anomalies (rolling median + MAD z-score, |z| > 3.5),
-  changepoints (binary segmentation with a BIC penalty) as regime shading, a growth
-  decomposition waterfall, launch-month cohorts, and HHI / top-1 / top-3 / Gini over time.
-- **Sources** (`/sources`): OpenRouter vs Vercel AI Gateway share by company, divergence in
-  percentage points, daily Spearman ρ with its trend, and spend vs token share on Vercel.
-  Different marketplaces, different customers: gaps describe customer bases, not truth.
+  moving-block bootstrap 90% interval and a deterministic verdict. Growth needs at least 28
+  days of history and 21 days in the top 50; younger models read "too new to estimate".
+- **Lifecycle** (`/lifecycle`): every model is Retired (absent from OpenRouter's live catalogue,
+  or its announced expiration date has passed), Sunsetting (expiration date announced), New,
+  Rising, Below top 50 (still in the catalogue, outside the daily top 50 for 7+ days) or
+  Stable, by tested rules that recompute on each refresh. If the catalogue lookup fails nobody
+  is called Retired: those models read "Status unknown". Feeds, a swimlane timeline and
+  launch/retire markers on the trend chart. Badges (icon + text) also appear in the models
+  table, the leaderboard and model detail.
+- **Insights** (`/insights`): robust anomalies (rolling median + MAD z-score, |z| > 3.5, never
+  on days a model was outside the top 50, which are logged as exits instead), changepoints
+  (segmented linear regression on log tokens with a BIC penalty and a robust,
+  autocorrelation-aware noise estimate) as regime shading with per-regime weekly growth, a
+  growth decomposition waterfall, launch-month cohorts, and HHI / top-1 / top-3 / Gini over
+  time.
+- **Sources** (`/sources`): OpenRouter vs Vercel AI Gateway share by company, like with like:
+  only companies present in both sources are named, the rest are pooled into Other on each
+  side, and both sides are shares of all tokens. Divergence in percentage points, daily
+  Spearman ρ over the shared companies, and spend vs token share on Vercel. In sample mode only
+  the Vercel views are shown. Different marketplaces, different customers: gaps describe
+  customer bases, not truth.
 - **Disclosures** (`/disclosures`): verified official statements from companies, each with its
   scope and source, normalised to tokens per day on a log timeline that never joins scopes,
   never mixed into the OpenRouter series. Share-of-traffic figures sit in their own section and
@@ -46,13 +56,22 @@ Open data from OpenRouter, honest statistics, 3D views, and no server. Bring you
 
 ## How it works
 
-The site is a static Next.js export. On load the browser:
+The site is a static Next.js export. On a dashboard route (overview, models, companies, cost,
+compare, lifecycle, insights, sources, terrain, analyst) the browser:
 
 1. reads `public/data/rankings.json`, the daily snapshot of OpenRouter's rankings Data API
    (top 50 models per day plus an `other` row, last 366 days);
 2. looks up OpenRouter's public model list (`/api/v1/models`, no key) for names, launch dates,
    context and list prices, cached in memory and sessionStorage for the session only;
 3. computes everything (shares, ranks, moving averages, HHI, OLS trends, spend) in the browser.
+
+Static pages (methodology, disclosures, settings, support, privacy, terms, 404) load no rankings
+and make no request to OpenRouter.
+
+Only complete UTC days are analysed. The daily job asks for data up to yesterday; in live mode
+today's partial total is shown only as a dashed "provisional, day in progress" point on trend
+charts and in a KPI footnote, and is left out of every statistic. Days a model spent outside
+the daily top 50 are unknown (censored), not zero: charts show a gap there.
 
 If the price lookup fails, the dashboard still works with tidied-up slugs and the cost views say
 "pricing unavailable" with a retry button.
@@ -66,7 +85,8 @@ OpenRouter allows **500 Data API requests a day per account**, shared with the d
 - each refresh fetches only the last 2 days and merges them in;
 - the interval is 5 min (default), 15 min, 60 min or manual, never under 2 minutes;
 - it pauses while the tab is hidden and backs off exponentially on 429;
-- a per-UTC-day request count is shown in Settings and auto-refresh stops at 400.
+- a per-UTC-day request count is shown in Settings and auto-refresh stops at 400, then resumes
+  by itself just after the next UTC midnight.
 
 ## Data sources and licences
 

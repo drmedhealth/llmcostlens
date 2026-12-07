@@ -45,24 +45,28 @@ export interface Anomaly {
 }
 
 /**
- * Point anomalies in a daily series. Each day's ln(1 + tokens) is compared with the median and
- * MAD of the `window` days before it (the day itself is excluded, so a spike cannot hide itself).
- * |z| > 3.5 is flagged. Days before the first non-zero day are skipped, as are days whose
- * reference window is mostly empty (fewer than half the days with traffic).
+ * Point anomalies in a daily series. Each observed day's ln(1 + tokens) is compared with the
+ * median and MAD of the observed days among the `window` days before it (the day itself is
+ * excluded, so a spike cannot hide itself). |z| > 3.5 is flagged.
+ *
+ * Days with 0 or null are censored, not zero: in OpenRouter's rankings a model outside the daily
+ * top 50 has no row, so its usage is unknown (below the cut-off). Censored days are never tested
+ * and never enter a reference window. A day is tested only when at least half of its reference
+ * window was observed.
  */
 export function detectAnomalies(
-  values: readonly number[],
+  values: readonly (number | null)[],
   window = ANOMALY_WINDOW,
   threshold = ANOMALY_Z,
 ): Anomaly[] {
-  const logs = log1p(values);
-  const first = values.findIndex((v) => v > 0);
-  if (first < 0) return [];
+  const observed = values.map((v) => v != null && Number.isFinite(v) && v > 0);
+  const logs = values.map((v, i) => (observed[i] ? Math.log1p(v ?? 0) : 0));
   const out: Anomaly[] = [];
-  for (let i = first + window; i < values.length; i++) {
-    const reference = logs.slice(i - window, i);
-    const active = values.slice(i - window, i).filter((v) => v > 0).length;
-    if (active < window / 2) continue;
+  for (let i = window; i < values.length; i++) {
+    if (!observed[i]) continue;
+    const reference: number[] = [];
+    for (let j = i - window; j < i; j++) if (observed[j]) reference.push(logs[j] ?? 0);
+    if (reference.length < window / 2) continue;
     const z = robustZ(logs[i] ?? 0, reference);
     if (z === null || Math.abs(z) <= threshold) continue;
     out.push({
@@ -72,6 +76,17 @@ export function detectAnomalies(
       z,
       direction: z > 0 ? "spike" : "drop",
     });
+  }
+  return out;
+}
+
+/** Days a series left the daily top 50: in it the day before, absent (0 or null) on the day. */
+export function topExits(values: readonly (number | null)[]): number[] {
+  const out: number[] = [];
+  for (let i = 1; i < values.length; i++) {
+    const before = values[i - 1] ?? 0;
+    const now = values[i] ?? 0;
+    if (before > 0 && !(now > 0)) out.push(i);
   }
   return out;
 }

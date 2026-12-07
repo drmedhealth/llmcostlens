@@ -22,6 +22,7 @@ import { FilterBar } from "@/features/dashboard/FilterBar";
 import { useView } from "@/features/dashboard/useView";
 import { matchesCompany, useViewStore } from "@/features/dashboard/viewStore";
 import { useDataStore } from "@/stores/dataStore";
+import { provisionalPieces, provisionalPoint, provisionalNote } from "@/features/data/provisional";
 
 import { lifecycleAnnotations, lifecycleFeeds, timelineLanes } from "./derive";
 import { StatusBadge } from "./StatusBadge";
@@ -33,18 +34,21 @@ function Feed({
   items,
   ds,
   testId,
+  note,
 }: {
   title: string;
   empty: string;
   items: readonly ModelStatus[];
   ds: Dataset;
   testId: string;
+  note?: string;
 }) {
   return (
     <section className="panel p-4" aria-labelledby={`${testId}-h`} data-testid={testId}>
       <h2 id={`${testId}-h`} className="text-lg">
         {title} <span className="font-mono text-sm text-muted">({items.length})</span>
       </h2>
+      {note && <p className="mt-1 text-xs text-muted">{note}</p>}
       {items.length === 0 ? (
         <p className="mt-3 text-sm text-muted">{empty}</p>
       ) : (
@@ -91,16 +95,29 @@ function Lifecycle({ ds, w }: { ds: Dataset; w: DayWindow }) {
     );
     return sliceValues(values, w);
   }, [ds, w, company]);
-  const annotations = useMemo(
+  const events = useMemo(
     () => (showEvents ? lifecycleAnnotations(ds, list, w, company) : []),
     [ds, list, w, company, showEvents],
   );
+  // Today's partial day: drawn dashed after the last complete day, never part of a statistic.
+  const today = provisionalPoint(ds, w, (p) =>
+    ds.models.reduce(
+      (t, m, i) =>
+        t + (!m.isOther && matchesCompany(company, m.companyId) ? (p.series[i] ?? 0) : 0),
+      0,
+    ),
+  );
+  const pieces = today
+    ? provisionalPieces(dates.length, trend[trend.length - 1] ?? null, today, "rgb(var(--c-ink))")
+    : null;
+  const chartDates = today ? [...dates, today.date] : dates;
+  const annotations = pieces ? [...events, pieces.annotation] : events;
   const counts = STATUS_ORDER.map((st) => ({
     st,
     n: list.filter(
       (s) => s.status === st && matchesCompany(company, ds.models[s.index]?.companyId ?? ""),
     ).length,
-  }));
+  })).filter(({ st, n }) => st !== "unknown" || n > 0);
   const from = ds.dates[w.start] ?? "";
   const to = ds.dates[ds.dates.length - 1] ?? "";
   const timelineTable = {
@@ -158,10 +175,10 @@ function Lifecycle({ ds, w }: { ds: Dataset; w: DayWindow }) {
         <p className="font-mono text-xs text-muted" role="status">
           {catalogue === "loading"
             ? "Loading OpenRouter's live catalogue: launch dates, sunsets and catalogue retirements appear when it arrives."
-            : "OpenRouter's live catalogue is unavailable, so statuses use the rankings only (no launch dates, sunsets or catalogue retirements)."}
+            : "OpenRouter's live catalogue is unavailable, so statuses use the rankings only: no launch dates, sunsets or retirements, and models outside the top 50 show “Status unknown”."}
         </p>
       )}
-      <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
         <Feed
           ds={ds}
           title="Arrivals"
@@ -188,7 +205,15 @@ function Lifecycle({ ds, w }: { ds: Dataset; w: DayWindow }) {
           title="Retirements"
           items={feeds.retirements}
           testId="feed-retirements"
-          empty="No retirements."
+          empty="No model has left the catalogue or passed its expiration date."
+        />
+        <Feed
+          ds={ds}
+          title="Below the top 50"
+          items={feeds.belowTop}
+          testId="feed-below-top"
+          empty={`No catalogued model has been outside the daily top 50 for ${STATUS_RULES.belowTopDays}+ days.`}
+          note="Still offered by OpenRouter, but under the daily top-50 cut-off, so its usage is not visible in the rankings. A limit of the data source, not a retirement."
         />
       </div>
       <ChartPanel
@@ -210,7 +235,7 @@ function Lifecycle({ ds, w }: { ds: Dataset; w: DayWindow }) {
       </ChartPanel>
       <ChartPanel
         title="Daily tokens with launches and retirements"
-        subtitle={`Identified tokens per day${company === "all" ? "" : " for the selected company"}. Markers: filled square = a model's first day in the top 50, hollow square = retirement.`}
+        subtitle={`Identified tokens per day${company === "all" ? "" : " for the selected company"}. Markers: filled square = a model's first day in the top 50, hollow square = retirement${today ? "; the dashed end is today so far (provisional)" : ""}.`}
         description={`Line chart of daily tokens with ${annotations.length} launch and retirement markers.`}
         table={{
           columns: [
@@ -218,16 +243,27 @@ function Lifecycle({ ds, w }: { ds: Dataset; w: DayWindow }) {
             { key: "tokens", label: "Tokens", numeric: true },
             { key: "events", label: "Events" },
           ],
-          rows: dates.map((date, i) => ({
-            date,
-            tokens: trend[i] ?? 0,
-            events: annotations
-              .filter((a) => a.index === i)
-              .map((a) => a.label)
-              .join("; "),
-          })),
+          rows: [
+            ...dates.map((date, i) => ({
+              date,
+              tokens: trend[i] ?? 0,
+              events: annotations
+                .filter((a) => a.index === i)
+                .map((a) => a.label)
+                .join("; "),
+            })),
+            ...(today
+              ? [
+                  {
+                    date: `${today.date} (provisional)`,
+                    tokens: today.value,
+                    events: "day in progress",
+                  },
+                ]
+              : []),
+          ],
         }}
-        notes={[TOKENIZER_CAVEAT]}
+        notes={[TOKENIZER_CAVEAT, ...(today ? [provisionalNote(ds) ?? ""] : [])]}
         actions={
           <button
             type="button"
@@ -241,9 +277,10 @@ function Lifecycle({ ds, w }: { ds: Dataset; w: DayWindow }) {
         testId="lifecycle-trend"
       >
         <LineChart
-          dates={dates}
+          dates={chartDates}
           series={[
             { key: "tokens", label: "Tokens per day", color: "rgb(var(--c-ink))", values: trend },
+            ...(pieces ? [pieces.series] : []),
           ]}
           annotations={annotations}
           yFormat={compact}

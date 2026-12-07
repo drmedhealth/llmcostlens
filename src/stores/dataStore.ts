@@ -6,6 +6,13 @@ import type { ModelRecord, RankingRow, RankingsMeta } from "@/lib/data/schemas";
 export type LiveStatus = "off" | "connecting" | PollerState | "error";
 
 export interface DataState {
+  /**
+   * True once a page asked for the rankings (a data route, or a component reading the
+   * dataset). Until then nothing is fetched: static pages (privacy, terms, support, settings,
+   * methodology, 404) never download the snapshot or contact openrouter.ai.
+   */
+  wanted: boolean;
+  requestData: () => void;
   status: "loading" | "ready" | "error";
   error: string | null;
   rows: RankingRow[];
@@ -48,7 +55,11 @@ export interface DataState {
 let snapshotBackup: { rows: RankingRow[]; meta: RankingsMeta; fetchedAt: string | null } | null =
   null;
 
-export const useDataStore = create<DataState>()((set) => ({
+export const useDataStore = create<DataState>()((set, get) => ({
+  wanted: false,
+  requestData: () => {
+    if (!get().wanted) set({ wanted: true });
+  },
   status: "loading",
   error: null,
   rows: [],
