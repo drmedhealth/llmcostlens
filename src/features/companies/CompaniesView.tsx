@@ -60,7 +60,7 @@ function companyTree(ds: Dataset, w: DayWindow): TreeCompany[] {
   return [...companies.values()];
 }
 
-function CompanyIndex({ ds, w }: { ds: Dataset; w: DayWindow }) {
+function CompanyIndex({ ds, w, tw }: { ds: Dataset; w: DayWindow; tw: DayWindow }) {
   const router = useRouter();
   const promptShare = useSettingsStore((s) => s.promptShare);
   const pricing = useDataStore((s) => s.modelsStatus);
@@ -71,24 +71,24 @@ function CompanyIndex({ ds, w }: { ds: Dataset; w: DayWindow }) {
     [ds],
   );
   const ranked = useMemo(() => rankGroups(companies, w), [companies, w]);
-  const dates = ds.dates.slice(w.start, w.end + 1);
+  const dates = ds.dates.slice(tw.start, tw.end + 1);
   const windowTotal = sum(sliceValues(ds.totals, w)) || 1;
 
   const hhiDaily = useMemo(
-    () => sliceValues(hhiSeries(companies, ds.dates.length), w),
-    [companies, ds, w],
+    () => sliceValues(hhiSeries(companies, ds.dates.length), tw),
+    [companies, ds, tw],
   );
   const hhiMa = movingAverage(hhiDaily, 7);
   const hhiNow = hhi(ranked.map((r) => r.total));
 
   const multiples = slotted.map((g) => {
-    const values = sliceValues(g.values, w);
+    const values = sliceValues(g.values, tw);
     return {
       key: g.key,
       label: g.label,
       color: companyColor(g.companyId),
       values,
-      stat: `${pct(sum(values) / windowTotal)} · ${signedPct(periodChange(g.values, 7, w.end))} WoW`,
+      stat: `${pct(sum(sliceValues(g.values, w)) / windowTotal)} · ${signedPct(periodChange(g.values, 7, w.end))} WoW`,
     };
   });
 
@@ -272,7 +272,17 @@ function CompanyIndex({ ds, w }: { ds: Dataset; w: DayWindow }) {
 
 const FAMILY_SLOTS = 6;
 
-function CompanyDetail({ ds, w, id }: { ds: Dataset; w: DayWindow; id: string }) {
+function CompanyDetail({
+  ds,
+  w,
+  tw,
+  id,
+}: {
+  ds: Dataset;
+  w: DayWindow;
+  tw: DayWindow;
+  id: string;
+}) {
   const families = useMemo(
     () => groupSeries(ds, "family").filter((g) => g.companyId === id),
     [ds, id],
@@ -286,7 +296,7 @@ function CompanyDetail({ ds, w, id }: { ds: Dataset; w: DayWindow; id: string })
     [ds, id, w],
   );
   const ranked = rankGroups(families, w).filter((g) => g.total > 0);
-  const dates = ds.dates.slice(w.start, w.end + 1);
+  const dates = ds.dates.slice(tw.start, tw.end + 1);
   const top = ranked.slice(0, FAMILY_SLOTS);
   const rest = ranked.slice(FAMILY_SLOTS);
   const stack = [
@@ -294,7 +304,7 @@ function CompanyDetail({ ds, w, id }: { ds: Dataset; w: DayWindow; id: string })
       key: g.key,
       label: g.label,
       color: `var(--series-${i + 1})`,
-      values: sliceValues(g.values, w),
+      values: sliceValues(g.values, tw),
     })),
     ...(rest.length
       ? [
@@ -302,7 +312,7 @@ function CompanyDetail({ ds, w, id }: { ds: Dataset; w: DayWindow; id: string })
             key: "rest",
             label: "Other families",
             color: "var(--series-other)",
-            values: dates.map((_, d) => sum(rest.map((g) => g.values[w.start + d] ?? 0))),
+            values: dates.map((_, d) => sum(rest.map((g) => g.values[tw.start + d] ?? 0))),
           },
         ]
       : []),
@@ -405,12 +415,18 @@ function CompanyDetail({ ds, w, id }: { ds: Dataset; w: DayWindow; id: string })
 export function CompaniesView() {
   const params = useSearchParams();
   const id = params.get("c");
-  const { w } = useView();
+  const { w, tw } = useView();
   return (
     <div className="container-page space-y-6 py-8">
       <FilterBar />
       <DataGate>
-        {(ds) => (id ? <CompanyDetail ds={ds} w={w} id={id} /> : <CompanyIndex ds={ds} w={w} />)}
+        {(ds) =>
+          id ? (
+            <CompanyDetail ds={ds} w={w} tw={tw} id={id} />
+          ) : (
+            <CompanyIndex ds={ds} w={w} tw={tw} />
+          )
+        }
       </DataGate>
     </div>
   );

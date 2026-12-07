@@ -100,7 +100,8 @@ const SAMPLE_NOTE =
   "This deployment ships synthetic sample OpenRouter data, so the cross-source views (OpenRouter shares, divergence, rank agreement) are hidden: synthetic numbers against Vercel's real ones would mean nothing. They appear once the first real snapshot is published, or with an OpenRouter key in Settings.";
 
 function Sources({ ds, data }: { ds: Dataset; data: Loaded }) {
-  const { w } = useView();
+  // Cross-source divergence and rank agreement are daily trends: at least 30 days.
+  const { tw: w } = useView();
   const orCite = useCitation();
   const vCite = vercelCitation(data.labs.meta);
   const cites = [orCite, vCite];

@@ -279,7 +279,7 @@ function RankCharts({ ds, w }: { ds: Dataset; w: DayWindow }) {
 export function ModelsView() {
   const params = useSearchParams();
   const key = params.get("m");
-  const { w } = useView();
+  const { w, tw } = useView();
   return (
     <div className="container-page space-y-6 py-8">
       <FilterBar />
@@ -287,7 +287,7 @@ export function ModelsView() {
         {(ds) => {
           if (key) {
             const index = findModel(ds, key);
-            if (index >= 0) return <ModelDetailView ds={ds} index={index} w={w} />;
+            if (index >= 0) return <ModelDetailView ds={ds} index={index} w={tw} />;
             return (
               <p className="panel p-5 text-sm" role="status">
                 No model matches <code className="font-mono">{key}</code> in this data.{" "}
@@ -300,7 +300,7 @@ export function ModelsView() {
           }
           return (
             <>
-              <RankCharts ds={ds} w={w} />
+              <RankCharts ds={ds} w={tw} />
               <ModelTable ds={ds} w={w} />
             </>
           );

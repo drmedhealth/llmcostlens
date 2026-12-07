@@ -552,7 +552,8 @@ function Comparison({
 
 export function CompareView() {
   const params = useSearchParams();
-  const { w } = useView();
+  // Growth, indexed curves and bootstrap intervals need time: always at least 30 days.
+  const { tw: w } = useView();
   // The URL is the single source of truth: Next.js keeps useSearchParams in step with
   // history.replaceState, so writing the URL re-renders with the new selection.
   const keys = parseModelParam(params.get("m"));

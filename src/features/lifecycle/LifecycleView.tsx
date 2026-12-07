@@ -291,7 +291,8 @@ function Lifecycle({ ds, w }: { ds: Dataset; w: DayWindow }) {
 }
 
 export function LifecycleView() {
-  const { w } = useView();
+  // Timelines need time: at least 30 days.
+  const { tw: w } = useView();
   return (
     <div className="container-page space-y-6 py-8">
       <FilterBar />

@@ -5,7 +5,7 @@ import { Suspense, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { Segmented } from "@/components/ui/Segmented";
-import { longDate } from "@/lib/analytics/format";
+import { longDate, utcDayInEastern } from "@/lib/analytics/format";
 import { OTHER_COMPANY, companyLabel } from "@/lib/data/normalize";
 import { WINDOW_CHOICES, useSettingsStore } from "@/stores/settingsStore";
 
@@ -109,8 +109,18 @@ export function FilterBar({ children }: { children?: ReactNode }) {
       <CopyLinkButton />
       {children}
       {ds && (
-        <span className="ml-auto font-mono text-[11px] text-muted">
-          {longDate(ds.dates[w.start])} to {longDate(ds.dates[w.end])} · {w.end - w.start + 1} days
+        <span className="ml-auto font-mono text-[11px] text-muted" data-testid="window-label">
+          {w.start === w.end ? (
+            <>
+              Latest full day: {longDate(ds.dates[w.end])} ({utcDayInEastern(ds.dates[w.end])}) ·
+              trend charts show 30 days
+            </>
+          ) : (
+            <>
+              {longDate(ds.dates[w.start])} to {longDate(ds.dates[w.end])} · {w.end - w.start + 1}{" "}
+              days
+            </>
+          )}
         </span>
       )}
     </div>

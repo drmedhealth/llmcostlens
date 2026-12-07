@@ -31,7 +31,9 @@ function defaultConfigs(): ProviderConfigs {
 export const SceneQualitySchema = z.enum(["high", "low", "off"]);
 export type SceneQuality = z.infer<typeof SceneQualitySchema>;
 
-export const WINDOW_CHOICES = ["7", "30", "90", "365", "all"] as const;
+/** "1" = the latest complete day (OpenRouter publishes one total per UTC day). */
+export const WINDOW_CHOICES = ["1", "7", "30", "90", "365", "all"] as const;
+export const DEFAULT_WINDOW: WindowChoice = "1";
 export const WindowChoiceSchema = z.enum(WINDOW_CHOICES);
 export type WindowChoice = z.infer<typeof WindowChoiceSchema>;
 
@@ -40,7 +42,7 @@ export const SettingsSnapshotSchema = z.object({
   activeProvider: ProviderIdSchema,
   providers: z.partialRecord(ProviderIdSchema, ProviderConfigSchema),
   sceneQuality: SceneQualitySchema.catch("high").default("high"),
-  windowChoice: WindowChoiceSchema.catch("90").default("90"),
+  windowChoice: WindowChoiceSchema.catch(DEFAULT_WINDOW).default(DEFAULT_WINDOW),
   mergeVariants: z.boolean().default(true),
   promptShare: z.number().min(0).max(1).catch(DEFAULT_PROMPT_SHARE).default(DEFAULT_PROMPT_SHARE),
   liveInterval: LiveIntervalSchema.catch(DEFAULT_LIVE_INTERVAL).default(DEFAULT_LIVE_INTERVAL),
@@ -80,7 +82,7 @@ export const useSettingsStore = create<SettingsState>()(
       activeProvider: DEFAULT_PROVIDER,
       providers: defaultConfigs(),
       sceneQuality: "high",
-      windowChoice: "90",
+      windowChoice: DEFAULT_WINDOW,
       mergeVariants: true,
       promptShare: DEFAULT_PROMPT_SHARE,
       liveInterval: DEFAULT_LIVE_INTERVAL,
@@ -116,7 +118,12 @@ export const useSettingsStore = create<SettingsState>()(
     }),
     {
       name: SETTINGS_STORAGE_KEY,
-      version: 1,
+      // v2: the default window became "Latest day"; earlier visitors move to it once.
+      version: 2,
+      migrate: (persisted, version) =>
+        version < 2 && persisted && typeof persisted === "object"
+          ? { ...persisted, windowChoice: DEFAULT_WINDOW }
+          : persisted,
       storage: createJSONStorage(() => localStorage),
       skipHydration: true,
       partialize: (state): SettingsSnapshot => ({

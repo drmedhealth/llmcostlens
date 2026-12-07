@@ -115,3 +115,57 @@ export function shortDate(iso: string): string {
   const [, m, d] = iso.split("-").map(Number);
   return m && d ? `${d} ${MONTHS[m - 1] ?? ""}` : iso;
 }
+
+const EASTERN = "America/New_York";
+const easternParts = new Intl.DateTimeFormat("en-US", {
+  timeZone: EASTERN,
+  day: "numeric",
+  month: "short",
+  hour: "numeric",
+  timeZoneName: "short",
+});
+
+function eastern(ms: number): { day: string; hour: string; zone: string } {
+  const parts = Object.fromEntries(easternParts.formatToParts(ms).map((p) => [p.type, p.value]));
+  return {
+    day: `${parts.day ?? ""} ${parts.month ?? ""}`,
+    hour: `${parts.hour ?? ""} ${parts.dayPeriod ?? ""}`.trim(),
+    zone: parts.timeZoneName ?? "ET",
+  };
+}
+
+/**
+ * The Eastern-time span of one UTC day, since OpenRouter's days run midnight to midnight UTC:
+ * "2026-12-06" -> "5 Dec 7 PM – 6 Dec 7 PM EST" (EDT in summer).
+ */
+export function utcDayInEastern(iso: string | null | undefined): string {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso.slice(0, 10))) return "–";
+  const start = Date.parse(`${iso.slice(0, 10)}T00:00:00Z`);
+  const a = eastern(start);
+  const b = eastern(start + 86_400_000);
+  return `${a.day} ${a.hour} – ${b.day} ${b.hour} ${b.zone}`;
+}
+
+/** Where a UTC day starts in Eastern time, short: "2026-12-06" -> "from 5 Dec, 7 PM EST". */
+export function utcDayEasternStart(iso: string | null | undefined): string {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso.slice(0, 10))) return "–";
+  const a = eastern(Date.parse(`${iso.slice(0, 10)}T00:00:00Z`));
+  return `from ${a.day}, ${a.hour} ${a.zone}`;
+}
+
+/** A timestamp in US Eastern time: "7 Dec, 7:02 AM EST". */
+export function easternTime(iso: string | null | undefined): string {
+  if (!iso) return "–";
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return "–";
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: EASTERN,
+    day: "numeric",
+    month: "short",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  })
+    .format(ms)
+    .replace(/^([A-Za-z]+) (\d+),/, "$2 $1,");
+}

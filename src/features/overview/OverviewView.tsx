@@ -30,6 +30,7 @@ import { InsightsPanel } from "./InsightsPanel";
 import { KpiStrip } from "./KpiStrip";
 import { Leaderboard } from "./Leaderboard";
 import { Ticker } from "./Ticker";
+import { TodaySoFar } from "./TodaySoFar";
 
 function Hero({ ds }: { ds: Dataset | null }) {
   const grid = useMemo(() => (ds ? buildGrid(ds, lastDays(ds, 30), 16) : null), [ds]);
@@ -72,7 +73,7 @@ function Hero({ ds }: { ds: Dataset | null }) {
 }
 
 function Dashboard({ ds }: { ds: Dataset }) {
-  const { w } = useView();
+  const { w, tw } = useView();
   const promptShare = useSettingsStore((s) => s.promptShare);
   const pricing = useDataStore((s) => s.modelsStatus);
   const kpis = useMemo(() => computeKpis(ds, w, promptShare), [ds, w, promptShare]);
@@ -87,16 +88,16 @@ function Dashboard({ ds }: { ds: Dataset }) {
   );
   const notes = useMemo(() => insights(ds), [ds]);
   const companies = useMemo(() => slottedCompanies(ds), [ds]);
-  const dates = useMemo(() => ds.dates.slice(w.start, w.end + 1), [ds, w]);
+  const dates = useMemo(() => ds.dates.slice(tw.start, tw.end + 1), [ds, tw]);
   const stack = useMemo(() => {
     const shares = dailyShares(companies, ds.totals);
     return companies.map((c, i) => ({
       key: c.key,
       label: c.label,
       color: companyColor(c.companyId),
-      values: sliceValues(shares[i] ?? [], w),
+      values: sliceValues(shares[i] ?? [], tw),
     }));
-  }, [companies, ds, w]);
+  }, [companies, ds, tw]);
 
   const shareTable = {
     columns: [
@@ -146,6 +147,7 @@ function Dashboard({ ds }: { ds: Dataset }) {
           Company-reported totals
         </Link>
       </p>
+      <TodaySoFar ds={ds} />
       <div>
         <KpiStrip kpis={kpis} pricing={pricing === "ready"} />
         {ds.provisional && (
@@ -185,7 +187,7 @@ function Dashboard({ ds }: { ds: Dataset }) {
       </div>
       <ChartPanel
         title="Model leaderboard"
-        subtitle={`Top 15 by tokens in the window${company === "all" ? "" : " for the selected company"}. Δ = rank change vs the previous ${w.end - w.start + 1} days. Badges mark New, Rising, Sunsetting, Retired and Below-top-50 models.`}
+        subtitle={`Top 15 by tokens in the window${company === "all" ? "" : " for the selected company"}. Δ = rank change vs the previous ${w.end === w.start ? "day" : `${w.end - w.start + 1} days`}. Badges mark New, Rising, Sunsetting, Retired and Below-top-50 models.`}
         description={`Table of the top models. Leader: ${board[0]?.name ?? "none"} with ${compact(board[0]?.tokens ?? 0)} tokens.`}
         table={boardTable}
         notes={[TOKENIZER_CAVEAT]}

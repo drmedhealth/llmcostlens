@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- "1D · Latest day" window, now the default: the most recent complete UTC day, labelled with
+  its US Eastern span (OpenRouter days run 7 PM to 7 PM EST). Trend charts keep a 30-day
+  backdrop. Returning visitors move to the new default once.
+- Live mode: a "Today so far" panel with the day in progress (partial, never in statistics),
+  with update times in Eastern time.
+
 - `/tasks`: top models by task from OpenRouter's task classifications (CC BY 4.0, 7-day
   shares), refreshed daily into `public/data/tasks.json`; category treemap, per-task model
   ranking, token/request share toggle and "who leads the most tasks".
