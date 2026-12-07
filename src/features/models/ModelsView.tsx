@@ -18,31 +18,29 @@ import { companyColor } from "@/lib/viz/palette";
 import { DataGate } from "@/features/dashboard/DataGate";
 import { FilterBar } from "@/features/dashboard/FilterBar";
 import { useView } from "@/features/dashboard/useView";
+import { matchesCompany, useViewStore } from "@/features/dashboard/viewStore";
+import { StatusBadge } from "@/features/lifecycle/StatusBadge";
+import { useStatuses } from "@/features/lifecycle/useStatuses";
+import { STATUS_LABELS } from "@/lib/analytics/lifecycle";
 
 import { findModel } from "./detail";
 import { ModelDetailView } from "./ModelDetailView";
 
 function ModelTable({ ds, w }: { ds: Dataset; w: DayWindow }) {
   const [query, setQuery] = useState("");
-  const [company, setCompany] = useState("all");
+  const company = useViewStore((s) => s.company);
+  const statuses = useStatuses(ds).byKey;
   const ranked = useMemo(
     () =>
       rankGroups(groupSeries(ds, "model"), w).filter((g) => !g.members[0]?.isOther && g.total > 0),
     [ds, w],
-  );
-  const companies = useMemo(
-    () =>
-      [...new Map(ranked.map((g) => [g.companyId, g.company])).entries()].sort((a, b) =>
-        a[1].localeCompare(b[1]),
-      ),
-    [ranked],
   );
   const q = query.trim().toLowerCase();
   const rows = ranked
     .map((g, i) => ({ g, rank: i + 1 }))
     .filter(
       ({ g }) =>
-        (company === "all" || g.companyId === company) &&
+        matchesCompany(company, g.companyId) &&
         (!q || `${g.label} ${g.key} ${g.company}`.toLowerCase().includes(q)),
     );
   const shown = rows.slice(0, 120);
@@ -50,6 +48,7 @@ function ModelTable({ ds, w }: { ds: Dataset; w: DayWindow }) {
     columns: [
       { key: "rank", label: "Rank", numeric: true },
       { key: "model", label: "Model" },
+      { key: "status", label: "Status" },
       { key: "slug", label: "Slug" },
       { key: "company", label: "Company" },
       { key: "family", label: "Family" },
@@ -64,6 +63,10 @@ function ModelTable({ ds, w }: { ds: Dataset; w: DayWindow }) {
       return {
         rank,
         model: g.label,
+        status: (() => {
+          const st = statuses.get(g.key);
+          return st ? `${STATUS_LABELS[st.status]} (${st.reason})` : "";
+        })(),
         slug: g.key,
         company: g.company,
         family: m?.family ?? "",
@@ -95,22 +98,6 @@ function ModelTable({ ds, w }: { ds: Dataset; w: DayWindow }) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <label className="sr-only" htmlFor="model-company">
-            Company
-          </label>
-          <select
-            id="model-company"
-            className="input w-40 py-1 text-sm"
-            value={company}
-            onChange={(e) => setCompany(e.target.value)}
-          >
-            <option value="all">All companies</option>
-            {companies.map(([id, label]) => (
-              <option key={id} value={id}>
-                {label}
-              </option>
-            ))}
-          </select>
         </>
       }
     >
@@ -122,6 +109,7 @@ function ModelTable({ ds, w }: { ds: Dataset; w: DayWindow }) {
                 #
               </th>
               <th scope="col">Model</th>
+              <th scope="col">Status</th>
               <th scope="col">Company</th>
               <th scope="col">Family</th>
               <th scope="col" className="n">
@@ -155,6 +143,9 @@ function ModelTable({ ds, w }: { ds: Dataset; w: DayWindow }) {
                     >
                       {g.label}
                     </Link>
+                  </td>
+                  <td>
+                    <StatusBadge status={statuses.get(g.key)} />
                   </td>
                   <td>
                     <span className="inline-flex items-center gap-1.5">

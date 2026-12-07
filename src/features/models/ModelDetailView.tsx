@@ -15,6 +15,9 @@ import { openRouterModelUrl } from "@/lib/data/modelsCache";
 import type { Dataset } from "@/lib/data/normalize";
 import { companyColor } from "@/lib/viz/palette";
 
+import { StatusBadge } from "@/features/lifecycle/StatusBadge";
+import { useStatuses } from "@/features/lifecycle/useStatuses";
+
 import { FIT_DAYS, HORIZON, modelDetail } from "./detail";
 
 export const FORECAST_LABEL = "Naive trend extrapolation, not a prediction";
@@ -31,7 +34,9 @@ function Stat({ label, children, sub }: { label: string; children: ReactNode; su
 
 export function ModelDetailView({ ds, index, w }: { ds: Dataset; index: number; w: DayWindow }) {
   const d = useMemo(() => modelDetail(ds, index, w), [ds, index, w]);
+  const statuses = useStatuses(ds).byKey;
   if (!d) return null;
+  const status = statuses.get(d.model.key);
   const { model } = d;
   const color = companyColor(model.companyId);
   const pad = d.forecast.map(() => null);
@@ -46,6 +51,15 @@ export function ModelDetailView({ ds, index, w }: { ds: Dataset; index: number; 
     });
   if (peakIdx >= 0 && peakIdx !== launchIdx)
     annotations.push({ index: peakIdx, label: "Peak (7-day avg)" });
+  const allDates = [...d.dates, ...d.forecastDates];
+  if (status?.retireDate) {
+    const retireIdx = allDates.indexOf(status.retireDate);
+    if (retireIdx >= 0)
+      annotations.push({
+        index: retireIdx,
+        label: status.status === "sunsetting" ? "Retires" : "Retired",
+      });
+  }
   const lastObserved = d.values.length - 1;
   const forecastLine = [
     ...d.values.map((_, i) => (i === lastObserved ? (d.ma7[i] ?? d.values[i] ?? null) : null)),
@@ -112,10 +126,19 @@ export function ModelDetailView({ ds, index, w }: { ds: Dataset; index: number; 
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <span aria-hidden className="inline-block size-4" style={{ backgroundColor: color }} />
           <h2 className="text-2xl sm:text-3xl">{model.name}</h2>
+          <StatusBadge status={status} className="text-[11.5px]" />
           <span className="chip">{model.company}</span>
           <span className="chip">{model.family}</span>
           {model.openWeight && <span className="chip">open weights</span>}
         </div>
+        {status && status.status !== "stable" && (
+          <p className="mt-2 text-sm text-muted" data-testid="status-reason">
+            Lifecycle: {status.reason}.{" "}
+            <Link href="/lifecycle" className="underline">
+              All lifecycle events
+            </Link>
+          </p>
+        )}
         <p className="mt-2 font-mono text-xs text-muted">
           {model.slugs.join(" · ")}
           {model.contextLength ? ` · ${compact(model.contextLength)} context` : ""} ·{" "}

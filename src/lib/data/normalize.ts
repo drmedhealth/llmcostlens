@@ -207,6 +207,10 @@ export interface ModelInfo {
   completionPrice: number | null;
   tokenizer: string | null;
   openWeight: boolean | null;
+  /** Announced retirement date from the live catalogue (YYYY-MM-DD), if any. */
+  expiresOn: string | null;
+  /** In OpenRouter's live catalogue: true/false once the catalogue loaded, null before. */
+  inCatalogue: boolean | null;
   isOther: boolean;
 }
 
@@ -266,6 +270,8 @@ export function describeModel(
     completionPrice: record?.completion ?? null,
     tokenizer: record?.tokenizer ?? null,
     openWeight: record?.open ?? null,
+    expiresOn: record?.expires ?? null,
+    inCatalogue: isOther || index.size === 0 ? null : Boolean(record),
     isOther,
   };
 }
@@ -331,6 +337,16 @@ export function buildDataset(input: {
     ) {
       // A merged key launches when its earliest variant did.
       info.createdMs = described.createdMs;
+    }
+    if (info.slugs.length > 0 && described.inCatalogue) {
+      // A merged key is retiring only when every catalogued variant is.
+      info.inCatalogue = true;
+      info.expiresOn =
+        info.expiresOn && described.expiresOn
+          ? info.expiresOn > described.expiresOn
+            ? info.expiresOn
+            : described.expiresOn
+          : null;
     }
     if (!info.slugs.includes(row.model_permaslug)) info.slugs.push(row.model_permaslug);
     const series = seriesByKey.get(described.key);

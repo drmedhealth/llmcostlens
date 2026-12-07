@@ -32,6 +32,18 @@ services:
         source: /cost
         destination: /cost.html
       - type: rewrite
+        source: /compare
+        destination: /compare.html
+      - type: rewrite
+        source: /lifecycle
+        destination: /lifecycle.html
+      - type: rewrite
+        source: /insights
+        destination: /insights.html
+      - type: rewrite
+        source: /sources
+        destination: /sources.html
+      - type: rewrite
         source: /terrain
         destination: /terrain.html
       - type: rewrite

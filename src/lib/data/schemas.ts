@@ -77,6 +77,8 @@ export const ModelSchema = z
     name: z.string().default(""),
     created: z.number().nullable().optional(),
     context_length: z.number().nullable().optional(),
+    /** Set when OpenRouter has announced the model's retirement (YYYY-MM-DD or ISO time). */
+    expiration_date: z.string().nullable().optional(),
     is_open_weight: z.boolean().nullable().optional(),
     architecture: z
       .object({ tokenizer: z.string().nullable().optional() })
@@ -109,8 +111,17 @@ export const ModelRecordSchema = z.object({
   completion: z.number().nullable(),
   tokenizer: z.string().nullable(),
   open: z.boolean().nullable(),
+  /** Announced retirement date (YYYY-MM-DD), if any. Optional so older session caches parse. */
+  expires: z.string().nullable().optional(),
 });
 export type ModelRecord = z.infer<typeof ModelRecordSchema>;
+
+/** "2026-12-31T00:00:00Z" or "2026-12-31" -> "2026-12-31"; anything unparseable -> null. */
+export function toIsoDay(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const t = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00Z` : value);
+  return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null;
+}
 
 /** Trims an API model to the compact record (same mapping the fetch script uses). */
 export function toModelRecord(model: OpenRouterModel): ModelRecord {
@@ -124,5 +135,6 @@ export function toModelRecord(model: OpenRouterModel): ModelRecord {
     completion: model.pricing?.completion ?? null,
     tokenizer: model.architecture?.tokenizer ?? null,
     open: typeof model.is_open_weight === "boolean" ? model.is_open_weight : null,
+    expires: toIsoDay(model.expiration_date),
   };
 }

@@ -18,6 +18,8 @@ import { DataGate } from "@/features/dashboard/DataGate";
 import { FilterBar } from "@/features/dashboard/FilterBar";
 import { leaderboard, slottedCompanies } from "@/features/dashboard/derive";
 import { useView } from "@/features/dashboard/useView";
+import { matchesCompany, useViewStore } from "@/features/dashboard/viewStore";
+import { useStatuses } from "@/features/lifecycle/useStatuses";
 import { buildGrid } from "@/features/three/grid";
 import { TokenSkyline } from "@/features/three/TokenSkyline";
 import { useDataStore } from "@/stores/dataStore";
@@ -73,7 +75,15 @@ function Dashboard({ ds }: { ds: Dataset }) {
   const promptShare = useSettingsStore((s) => s.promptShare);
   const pricing = useDataStore((s) => s.modelsStatus);
   const kpis = useMemo(() => computeKpis(ds, w, promptShare), [ds, w, promptShare]);
-  const board = useMemo(() => leaderboard(ds, w, 15), [ds, w]);
+  const company = useViewStore((s) => s.company);
+  const statuses = useStatuses(ds).byKey;
+  const board = useMemo(
+    () =>
+      leaderboard(ds, w, company === "all" ? 15 : 400)
+        .filter((r) => matchesCompany(company, r.companyId))
+        .slice(0, 15),
+    [ds, w, company],
+  );
   const notes = useMemo(() => insights(ds), [ds]);
   const companies = useMemo(() => slottedCompanies(ds), [ds]);
   const dates = useMemo(() => ds.dates.slice(w.start, w.end + 1), [ds, w]);
@@ -151,13 +161,13 @@ function Dashboard({ ds }: { ds: Dataset }) {
       </div>
       <ChartPanel
         title="Model leaderboard"
-        subtitle={`Top 15 by tokens in the window. Δ = rank change vs the previous ${w.end - w.start + 1} days.`}
+        subtitle={`Top 15 by tokens in the window${company === "all" ? "" : " for the selected company"}. Δ = rank change vs the previous ${w.end - w.start + 1} days. Badges mark New, Rising, Sunsetting and Retired models.`}
         description={`Table of the top models. Leader: ${board[0]?.name ?? "none"} with ${compact(board[0]?.tokens ?? 0)} tokens.`}
         table={boardTable}
         notes={[TOKENIZER_CAVEAT]}
         testId="leaderboard-panel"
       >
-        <Leaderboard rows={board} />
+        <Leaderboard rows={board} statuses={statuses} />
       </ChartPanel>
       <Ticker rows={board} />
     </div>

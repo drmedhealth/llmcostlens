@@ -6,6 +6,17 @@ import { DAILY_AUTO_LIMIT, POLL_WINDOW_DAYS } from "@/lib/data/live";
 import { CC_BY_URL, OPENROUTER_RANKINGS_URL } from "@/lib/data/citation";
 import { SCOPE_NOTE, TOKENIZER_CAVEAT } from "@/lib/config/site";
 import { SPEND_CAVEAT } from "@/lib/analytics/cost";
+import { BOOTSTRAP_RESAMPLES, GROWTH_DAYS, MAX_COMPARE } from "@/lib/analytics/compare";
+import { MAX_CHANGEPOINTS, MIN_SEGMENT } from "@/lib/analytics/changepoint";
+import { STATUS_RULES } from "@/lib/analytics/lifecycle";
+import { ANOMALY_WINDOW, ANOMALY_Z, MAD_SCALE } from "@/lib/analytics/robust";
+import { MAX_QUOTE_WORDS, NO_OFFICIAL_TOTALS } from "@/lib/data/disclosures";
+import {
+  MARKETPLACE_CAVEAT,
+  VERCEL_DOCS_URL,
+  VERCEL_LEADERBOARD_URL,
+  VERCEL_NOTICE,
+} from "@/lib/data/vercel";
 
 export const metadata: Metadata = {
   title: "Methodology",
@@ -52,6 +63,32 @@ export default function MethodologyPage() {
             A GitHub Action refreshes the snapshot shipped with the site once a day (03:17 UTC).
             When the site is built without a Data API key, it ships synthetic sample data instead
             and says so in a banner on every page.
+          </p>
+
+          <h3 id="vercel">Second source: Vercel AI Gateway</h3>
+          <p>
+            The <Link href="/sources">Sources</Link> page adds Vercel&rsquo;s{" "}
+            <a href={VERCEL_LEADERBOARD_URL} target="_blank" rel="noreferrer">
+              AI Gateway leaderboards
+            </a>{" "}
+            (
+            <a href={VERCEL_DOCS_URL} target="_blank" rel="noreferrer">
+              docs
+            </a>
+            ): daily percentage shares of requests, tokens and spend by lab and by model, text
+            modality, from 1 October 2025. The export needs no key but sends no CORS headers, so a
+            browser cannot read it; the daily GitHub job fetches it in 60-day pages, validates every
+            row and commits <code>public/data/vercel-labs.json</code> and{" "}
+            <code>vercel-models.json</code> with their licence block. The required notice:{" "}
+            <em>{VERCEL_NOTICE}</em>
+          </p>
+          <p>
+            Vercel lab ids are mapped onto this site&rsquo;s company ids by a tested table (for
+            example <code>zai</code> → Zhipu Z.ai, <code>alibaba</code> → Alibaba Qwen,{" "}
+            <code>xai</code> and <code>spacexai</code> → xAI); model display names map by ordered
+            name rules (Claude → Anthropic, GLM → Zhipu and so on). Anything unmatched is
+            auto-labelled from its own id, so a new lab appears without a code change.{" "}
+            {MARKETPLACE_CAVEAT}
           </p>
 
           <h2>Live mode and the request budget</h2>
@@ -145,6 +182,138 @@ export default function MethodologyPage() {
             </li>
           </ul>
 
+          <h2 id="lifecycle">Lifecycle status</h2>
+          <p>
+            Every model gets one status, re-evaluated at the last date of the data on every refresh
+            (live mode included). The first rule that applies wins:
+          </p>
+          <ol>
+            <li>
+              <strong>Retired</strong>: absent from OpenRouter&rsquo;s live catalogue (once it has
+              loaded), or zero tokens on the last {STATUS_RULES.retiredZeroDays} or more consecutive
+              days after having had data. The retirement date is the first day of that run. Because
+              the rankings list only the daily top 50, a model that falls out of the top 50 for a
+              week also reads as retired here.
+            </li>
+            <li>
+              <strong>Sunsetting</strong>: the catalogue gives an <code>expiration_date</code>; the
+              badge says &ldquo;retires &lt;date&gt;&rdquo;.
+            </li>
+            <li>
+              <strong>New</strong>: catalogue <code>created</code> within {STATUS_RULES.newDays}{" "}
+              days, or first seen in the rankings within {STATUS_RULES.newDays} days (not counting a
+              series that starts on the first day of the data, whose launch is unobserved).
+            </li>
+            <li>
+              <strong>Rising</strong>: a robust growth outlier. For each model g = ln(1 + tokens in
+              the last 7 days) − ln(1 + tokens in the 7 before). Against the models with traffic in
+              both weeks, z = (g − median) / ({MAD_SCALE} × MAD); Rising needs z &gt;{" "}
+              {STATUS_RULES.risingZ} and a better 7-day rank than the week before.
+            </li>
+            <li>
+              <strong>Stable</strong>: none of the above.
+            </li>
+          </ol>
+          <p>
+            Badges show an icon and a word, never colour alone. The{" "}
+            <Link href="/lifecycle">Lifecycle</Link> timeline marks launch (circle), the peak of the
+            7-day average (triangle), an announced retirement (hollow diamond) and a retirement
+            (cross).
+          </p>
+
+          <h2 id="insights">Insights methods</h2>
+          <ul>
+            <li>
+              <strong>Anomalies</strong>: on y = ln(1 + daily tokens), each day is compared with the{" "}
+              {ANOMALY_WINDOW} days before it (the day itself excluded): robust z = (y − median) / (
+              {MAD_SCALE} × MAD). |z| &gt; {ANOMALY_Z} is flagged (Iglewicz and Hoaglin&rsquo;s
+              cut-off). Days whose reference window has traffic on fewer than half its days are
+              skipped. Run per company and per model.
+            </li>
+            <li>
+              <strong>Changepoints</strong>: binary segmentation of the log series for shifts in
+              level. A segment&rsquo;s cost is its sum of squared deviations from its mean; a split
+              is kept only if it lowers the cost by more than 2 ln(n) σ², the BIC penalty for one
+              more mean and one more location under Gaussian noise. σ = {MAD_SCALE} × MAD(first
+              differences) / √2, which a level shift barely moves. Regimes are at least{" "}
+              {MIN_SEGMENT} days; at most {MAX_CHANGEPOINTS} changes, strongest first. Regimes are
+              shown as alternating solid bands.
+            </li>
+            <li>
+              <strong>Growth decomposition</strong>: average tokens per day in the first and last 7
+              days of the window. Each company&rsquo;s contribution is (after − before) / total
+              before, and the contributions add up exactly to the total growth (a waterfall). The
+              unattributed <code>other</code> row is excluded.
+            </li>
+            <li>
+              <strong>Launch cohorts</strong>: models grouped by the month they launched (catalogue
+              date, else first day in the top 50); the last six months are kept apart and older
+              months pooled as &ldquo;Earlier&rdquo;. Each cohort&rsquo;s daily share of identified
+              tokens is stacked to 100%.
+            </li>
+            <li>
+              <strong>Concentration</strong>: HHI, the share of the largest company (top-1) and the
+              three largest (top-3), and the Gini coefficient over companies with traffic that day,
+              G = Σᵢ Σⱼ |xᵢ − xⱼ| / (2 n² x̄).
+            </li>
+          </ul>
+
+          <h2 id="compare">Comparing models</h2>
+          <ul>
+            <li>
+              Two to {MAX_COMPARE} models, chosen in the page and kept in the link (
+              <code>?m=a,b,c</code>).
+            </li>
+            <li>
+              <strong>Indexed growth</strong>: the 7-day average divided by the first full 7-day
+              average after the model&rsquo;s first day in the data, × 100, on days since then.
+            </li>
+            <li>
+              <strong>Weekly growth with a 90% band</strong>: for each of the last {GROWTH_DAYS}{" "}
+              days, r = ln(1 + tokens) − ln(1 + tokens a week earlier), which cancels the weekday
+              cycle; weekly growth = e<sup>mean r</sup> − 1. The band is a moving-block bootstrap
+              (blocks of 7 days, {BOOTSTRAP_RESAMPLES.toLocaleString("en-US")} resamples, 5th and
+              95th percentiles) driven by a generator seeded from the model id, so it is the same on
+              every load.
+            </li>
+            <li>
+              <strong>Verdict</strong>: sentences generated from these numbers. A model is called
+              faster-growing only when the two 90% bands do not overlap; otherwise it says the race
+              is too close to call.
+            </li>
+          </ul>
+
+          <h2 id="sources">Comparing sources</h2>
+          <ul>
+            <li>
+              OpenRouter shares are taken of identified tokens (its <code>other</code> row has no
+              company); Vercel shares are its own lab shares. Only dates covered by both are used.
+            </li>
+            <li>
+              <strong>Divergence</strong> = Vercel share − OpenRouter share, in percentage points,
+              7-day average.
+            </li>
+            <li>
+              <strong>Rank agreement</strong>: each day, Spearman&rsquo;s ρ (Pearson correlation of
+              average ranks, ties shared) between the two sources&rsquo; company shares, over every
+              company with a share in either source. Its trend is an ordinary least squares slope of
+              ρ on time.
+            </li>
+            <li>
+              <strong>Who earns per token</strong>: on Vercel, a lab&rsquo;s average spend share
+              divided by its average token share. Above 1 means its tokens cost more than the
+              gateway average. Labs under 0.2% of tokens are left out.
+            </li>
+          </ul>
+
+          <h2 id="share">Shareable views</h2>
+          <p>
+            The window (<code>w</code>), company filter (<code>company</code>), merge-variants
+            switch (<code>merge</code>) and selected models (<code>m</code>) live in the address bar
+            on every dashboard page and update with <code>history.replaceState</code>, so changing a
+            filter adds no history entries. &ldquo;Copy link&rdquo; copies that address.
+          </p>
+
           <h2>Estimated spend</h2>
           <p>
             Rankings report total tokens only. Spend = tokens × (p × prompt price + (1 − p) ×
@@ -159,8 +328,16 @@ export default function MethodologyPage() {
           <h2>Official disclosures</h2>
           <p>
             Figures that companies state publicly are on the{" "}
-            <Link href="/disclosures">Disclosures</Link> page, each with its scope and source. They
-            measure different things and are never mixed into the OpenRouter series.
+            <Link href="/disclosures">Disclosures</Link> page, each with its scope and source, and a
+            quote of at most {MAX_QUOTE_WORDS} words. They measure different things and are never
+            mixed into the OpenRouter series. Rates (per minute, day, week, month, quarter or year)
+            are converted to tokens per day; per-minute rates (× 1,440) are drawn hollow because
+            they describe instantaneous throughput, possibly a peak, while longer periods are
+            averages. Shares are percentages and are listed apart from token counts. Lines join only
+            disclosures with the same company and scope. Only verified official entries are in the
+            main view; analyst estimates are in their own, labelled section.{" "}
+            {NO_OFFICIAL_TOTALS.join(", ").replace(/, ([^,]*)$/, " and $1")} have published no
+            official token totals.
           </p>
 
           <h2>The analyst</h2>

@@ -7,6 +7,8 @@ import { compact, pct } from "@/lib/analytics/format";
 import { companyColor } from "@/lib/viz/palette";
 
 import type { LeaderRow } from "@/features/dashboard/derive";
+import { StatusBadge } from "@/features/lifecycle/StatusBadge";
+import type { ModelStatus } from "@/lib/analytics/lifecycle";
 
 export function RankDelta({ delta }: { delta: number | null }) {
   if (delta === null) return <span className="chip px-1.5! py-0! text-[10px]">NEW</span>;
@@ -29,7 +31,14 @@ export function RankDelta({ delta }: { delta: number | null }) {
 }
 
 /** Top models in the window with sparkline (last 30 days) and rank change vs the previous window. */
-export function Leaderboard({ rows }: { rows: readonly LeaderRow[] }) {
+export function Leaderboard({
+  rows,
+  statuses,
+}: {
+  rows: readonly LeaderRow[];
+  /** Lifecycle status by model key; Stable is not shown, other statuses get an icon + text badge. */
+  statuses?: ReadonlyMap<string, ModelStatus>;
+}) {
   return (
     <div className="overflow-x-auto" data-testid="leaderboard">
       <table className="data-table">
@@ -64,6 +73,7 @@ export function Leaderboard({ rows }: { rows: readonly LeaderRow[] }) {
                 >
                   {r.name}
                 </Link>
+                <StatusBadge status={statuses?.get(r.key)} quiet className="ml-2 align-middle" />
               </td>
               <td>
                 <span className="inline-flex items-center gap-1.5">
