@@ -61,6 +61,20 @@ export default function PrivacyPage() {
               once, to read that key&rsquo;s own spend totals. It is not saved, and the field clears
               after each check.
             </li>
+            <li>
+              The optional activity import sends the management key you type to{" "}
+              <strong>openrouter.ai</strong> only, once, to read your account&rsquo;s last 30 days
+              of usage. The key is not saved and the field clears straight away; the activity is
+              analysed in your tab like a file.
+            </li>
+            <li>
+              If you type a monthly budget, that one number is kept in your browser&rsquo;s local
+              storage so the burn-down survives a reload. Clearing site data removes it.
+            </li>
+            <li>
+              &ldquo;Download summary&rdquo; builds a file of totals in your browser and saves it to
+              your device; nothing is sent.
+            </li>
           </ul>
 
           <h2>Your keys</h2>

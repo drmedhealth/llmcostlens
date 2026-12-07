@@ -1,8 +1,10 @@
 /**
- * Usage CSV import, entirely in the browser. OpenRouter's Activity export does not document its
- * columns, and OpenAI / Anthropic console exports differ again, so columns are detected from
- * their headers and the user can correct every guess. Two layouts are supported:
- *  - long: one row per (date, model) with cost / tokens / requests columns;
+ * Usage export import, entirely in the browser. No provider documents the columns of its
+ * dashboard CSV, so columns are detected from their headers by ranked keyword rules and the user
+ * can correct every guess. Field names of the providers' usage APIs (OpenRouter /activity,
+ * OpenAI organization usage and costs, Anthropic usage and cost reports) are matched exactly.
+ * Two layouts are supported:
+ *  - long: one row per (date, model, ...) with cost / tokens / requests columns;
  *  - wide: one row per date and one column per model (a chart export), all one metric.
  */
 
@@ -21,7 +23,7 @@ function detectDelimiter(firstLine: string): string {
 
 /** RFC 4180-style parser: quoted fields, doubled quotes, CRLF, BOM, comma/semicolon/tab. */
 export function parseCsv(text: string): CsvTable {
-  const src = text.replace(/^﻿/, "");
+  const src = text.replace(/^\uFEFF/, "");
   const firstLine = src.slice(0, src.search(/\r?\n|$/));
   const delim = detectDelimiter(firstLine);
   const rows: string[][] = [];
@@ -59,67 +61,218 @@ export function parseCsv(text: string): CsvTable {
 }
 
 export type ColumnRole =
-  "date" | "model" | "cost" | "tokens" | "promptTokens" | "completionTokens" | "requests";
+  | "date"
+  | "model"
+  | "cost"
+  | "tokens"
+  | "promptTokens"
+  | "completionTokens"
+  | "cachedTokens"
+  | "cacheWriteTokens"
+  | "reasoningTokens"
+  | "requests"
+  | "provider"
+  | "group";
 
 export const ROLE_LABELS: Readonly<Record<ColumnRole, string>> = {
   date: "Date",
   model: "Model",
-  cost: "Cost (USD)",
+  cost: "Cost",
   tokens: "Total tokens",
   promptTokens: "Input / prompt tokens",
   completionTokens: "Output / completion tokens",
+  cachedTokens: "Cached input tokens (read)",
+  cacheWriteTokens: "Cache write tokens",
+  reasoningTokens: "Reasoning tokens",
   requests: "Requests",
+  provider: "Provider",
+  group: "API key / app / project",
 };
 
 export type ColumnMap = Partial<Record<ColumnRole, number>>;
 
-const norm = (h: string) =>
+/** "startTime" -> "start time", "cost_usd" -> "cost usd", "Spend ($)" -> "spend $". */
+export const normHeader = (h: string) =>
   h
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
     .toLowerCase()
     .replace(/[^a-z0-9$]+/g, " ")
     .trim();
 
-/** Header tests, most specific first; each column gets at most one role. */
-const RULES: readonly [ColumnRole, (h: string) => boolean][] = [
-  ["promptTokens", (h) => /\b(prompt|input)\b/.test(h) && /token|^input$|^prompt$/.test(h)],
+const CACHE = /\b(cache|cached|caching)\b/;
+const MONEY = /\b(cost|costs|spend|spent|usd|price|amount|charge|charges|billed)\b|\$/;
+const TOOLISH = /\b(search|tool|tools|web|image|images|audio|media|fetch|fetches)\b/;
+type Test = (h: string) => boolean;
+
+/**
+ * Header tests per role, most specific role first. Each role has tiers: the first tier that
+ * matches any free column wins, and within a tier the leftmost column wins. Each column gets at
+ * most one role.
+ */
+const RULES: readonly [ColumnRole, Test[]][] = [
+  [
+    "cacheWriteTokens",
+    [
+      (h) => /^(input )?cache (creation|write)( input)? tokens$/.test(h),
+      (h) => CACHE.test(h) && /\b(write|writes|creation|created)\b/.test(h) && !MONEY.test(h),
+    ],
+  ],
+  [
+    "cachedTokens",
+    [
+      (h) =>
+        /^(cached tokens|input cached tokens|cache read input tokens|cached input tokens)$/.test(h),
+      (h) => CACHE.test(h) && !MONEY.test(h) && !/\b(discount|hit|hits|source|id)\b/.test(h),
+    ],
+  ],
+  ["reasoningTokens", [(h) => /\breasoning\b/.test(h) && /\btokens?\b|^reasoning$/.test(h)]],
+  [
+    "promptTokens",
+    [
+      (h) => /^(prompt tokens|input tokens|tokens prompt|uncached input tokens)$/.test(h),
+      (h) =>
+        /\b(prompt|input)\b/.test(h) &&
+        /\btokens?\b|\busage\b|^input$|^prompt$/.test(h) &&
+        !CACHE.test(h) &&
+        !MONEY.test(h) &&
+        !TOOLISH.test(h) &&
+        !/\b(text|native)\b/.test(h),
+    ],
+  ],
   [
     "completionTokens",
-    (h) => /\b(completion|output)\b/.test(h) && /token|^output$|^completion$/.test(h),
+    [
+      (h) => /^(completion tokens|output tokens|tokens completion)$/.test(h),
+      (h) =>
+        /\b(completion|output)\b/.test(h) &&
+        /\btokens?\b|\busage\b|^output$|^completion$/.test(h) &&
+        !MONEY.test(h) &&
+        !TOOLISH.test(h) &&
+        !/\b(text|native)\b/.test(h),
+    ],
   ],
   [
     "tokens",
-    (h) =>
-      /token/.test(h) && !/\b(prompt|input|completion|output|reasoning|cached|cache)\b/.test(h),
+    [
+      (h) => /^(total tokens|tokens|total usage)$/.test(h),
+      (h) =>
+        /\btokens?\b/.test(h) &&
+        !/\b(prompt|input|completion|output|reasoning|cached|cache|native|text|audio|image|type|description)\b/.test(
+          h,
+        ) &&
+        !MONEY.test(h),
+    ],
   ],
-  ["requests", (h) => /\b(requests?|calls?|count|generations?)\b/.test(h) && !/token/.test(h)],
+  [
+    "requests",
+    [
+      (h) => /^(requests|num model requests|request count|calls|generations)$/.test(h),
+      (h) =>
+        /\b(requests?|calls?|count|generations?)\b/.test(h) &&
+        !/\btokens?\b/.test(h) &&
+        !TOOLISH.test(h) &&
+        !/\b(id|ids)\b/.test(h),
+    ],
+  ],
   [
     "cost",
-    (h) =>
-      /\b(spend|cost|usd|amount|price|credits?|usage)\b|\$/.test(h) && !/token|request/.test(h),
+    [
+      // Exact spellings first, so "Cost" beats "Cost in micros" and "List cost".
+      (h) =>
+        /^(cost|costs|spend|spent|total cost|cost usd|usd|amount|amount value|cost \$|spend \$|\$|usage usd|response cost|charges?|billed)$/.test(
+          h,
+        ),
+      (h) =>
+        MONEY.test(h) &&
+        !/\btokens?\b|\brequests?\b|\b(list|unrounded|micros|input|output|prompt|completion|currency|unit|byok|discount|per)\b/.test(
+          h,
+        ),
+      (h) => MONEY.test(h) && !/\btokens?\b|\brequests?\b|\b(currency|unit)\b/.test(h),
+      // OpenRouter's API calls spend "usage"; never a date or a unit column.
+      (h) =>
+        /^(usage|credits?|credits used)$/.test(h) ||
+        (/\b(usage|credits?)\b/.test(h) &&
+          !/\b(date|day|time|start|end|unit|amount|type|byok|tokens?)\b/.test(h)),
+    ],
   ],
-  ["date", (h) => /\b(date|day|time|timestamp|created|period|start|month|week)\b/.test(h)],
-  ["model", (h) => /\b(model|slug|model id|model name)\b/.test(h)],
+  [
+    "date",
+    [
+      (h) =>
+        /^(date|day|usage date|usage start date|start time|starting at|created at|timestamp|time|period|bucket start)$/.test(
+          h,
+        ),
+      (h) =>
+        /\b(date|day|time|timestamp|created|period|start|starting|month|week)\b/.test(h) &&
+        !/\b(end|ending|latency|duration|generation time)\b/.test(h),
+    ],
+  ],
+  [
+    "model",
+    [
+      (h) => /^(model|model name|model id|model slug|models?)$/.test(h),
+      (h) =>
+        /\b(model|slug|permaslug)\b/.test(h) &&
+        !/\b(provider|endpoint|group|description|consumption)\b/.test(h),
+      (h) => /\bsku description\b|\bmeter name\b|\busage type\b/.test(h),
+    ],
+  ],
+  ["provider", [(h) => /\b(provider|provider name)\b/.test(h) && !/\bid\b/.test(h)]],
+  [
+    "group",
+    [
+      (h) =>
+        /^(api key|key name|key|api key name|app|application|project|project name|workspace|team|label)$/.test(
+          h,
+        ),
+      (h) =>
+        /\b(api key|key|app|application|project|workspace|team|label|tag|tags)\b/.test(h) &&
+        !MONEY.test(h) &&
+        !/\btokens?\b|\b(number|hierarchy|byok)\b/.test(h),
+      (h) => /\b(user|end user)\b/.test(h) && !/\bagent\b/.test(h),
+    ],
+  ],
 ];
 
 export function detectColumns(headers: readonly string[]): ColumnMap {
   const map: ColumnMap = {};
   const taken = new Set<number>();
-  for (const [role, test] of RULES) {
-    const index = headers.findIndex((h, i) => !taken.has(i) && test(norm(h)));
-    if (index >= 0) {
-      map[role] = index;
-      taken.add(index);
+  const normed = headers.map(normHeader);
+  for (const [role, tiers] of RULES) {
+    for (const test of tiers) {
+      const index = normed.findIndex((h, i) => !taken.has(i) && h !== "" && test(h));
+      if (index >= 0) {
+        map[role] = index;
+        taken.add(index);
+        break;
+      }
     }
   }
   return map;
 }
 
-/** "$1,234.50", "1 234,5", "12.3k"? Only plain numbers with $ , and spaces are accepted. */
+/** What one unit in the cost column is worth in US dollars. */
+export type CostUnit = "usd" | "cents" | "micros";
+export const COST_UNIT_SCALE: Readonly<Record<CostUnit, number>> = {
+  usd: 1,
+  cents: 0.01,
+  micros: 1e-6,
+};
+
+/** "Cost in micros" -> micros, "amount_cents" -> cents; otherwise dollars. */
+export function detectCostUnit(headers: readonly string[], map: ColumnMap): CostUnit {
+  const h = map.cost === undefined ? "" : normHeader(headers[map.cost] ?? "");
+  if (/\bmicros?\b/.test(h)) return "micros";
+  if (/\bcents?\b/.test(h)) return "cents";
+  return "usd";
+}
+
+/** "$1,234.50", "USD 3", "1 234" -> numbers; "true" / "false" are not numbers. */
 export function parseNumber(value: string | undefined): number | null {
   if (value == null) return null;
   const t = value
     .trim()
-    .replace(/^\$|^USD\s*/i, "")
+    .replace(/^\$|^USD\s*|\s*USD$/gi, "")
     .replace(/[\s,_]/g, "");
   if (t === "" || t === "-") return null;
   const n = Number(t);
@@ -143,34 +296,63 @@ export function parseDay(value: string | undefined): string | null {
 export interface UsageRecord {
   date: string | null;
   model: string;
+  /** US dollars. */
   cost: number | null;
   tokens: number | null;
+  /** All input tokens, cached ones included. */
   promptTokens: number | null;
   completionTokens: number | null;
   requests: number | null;
+  /** Input tokens read from the prompt cache (a subset of promptTokens). */
+  cachedTokens?: number | null;
+  /** Input tokens written to the prompt cache (a subset of promptTokens). */
+  cacheWriteTokens?: number | null;
+  reasoningTokens?: number | null;
+  provider?: string | null;
+  /** API key, app, project or workspace, when the file has one. */
+  group?: string | null;
 }
 
 /** Long layout: one record per row. Rows without a model are skipped. */
-export function toRecords(table: CsvTable, map: ColumnMap): UsageRecord[] {
+export function toRecords(
+  table: CsvTable,
+  map: ColumnMap,
+  opts: { costUnit?: CostUnit } = {},
+): UsageRecord[] {
+  const scale = COST_UNIT_SCALE[opts.costUnit ?? "usd"];
   const get = (row: string[], role: ColumnRole) =>
     map[role] === undefined ? undefined : row[map[role] ?? -1];
+  // Anthropic reports uncached input separately: add the cache columns back for all input.
+  const uncachedInput =
+    map.promptTokens !== undefined && /uncached/i.test(table.headers[map.promptTokens] ?? "");
   const out: UsageRecord[] = [];
   for (const row of table.rows) {
     const model = (get(row, "model") ?? "").trim();
     if (!model) continue;
-    const promptTokens = parseNumber(get(row, "promptTokens"));
+    const cachedTokens = parseNumber(get(row, "cachedTokens"));
+    const cacheWriteTokens = parseNumber(get(row, "cacheWriteTokens"));
+    let promptTokens = parseNumber(get(row, "promptTokens"));
+    if (promptTokens != null && uncachedInput)
+      promptTokens += (cachedTokens ?? 0) + (cacheWriteTokens ?? 0);
     const completionTokens = parseNumber(get(row, "completionTokens"));
     let tokens = parseNumber(get(row, "tokens"));
     if (tokens == null && (promptTokens != null || completionTokens != null))
       tokens = (promptTokens ?? 0) + (completionTokens ?? 0);
+    const rawCost = parseNumber(get(row, "cost"));
+    const text = (role: ColumnRole) => (get(row, role) ?? "").trim() || null;
     out.push({
       date: parseDay(get(row, "date")),
       model,
-      cost: parseNumber(get(row, "cost")),
+      cost: rawCost == null ? null : rawCost * scale,
       tokens,
       promptTokens,
       completionTokens,
       requests: parseNumber(get(row, "requests")),
+      cachedTokens,
+      cacheWriteTokens,
+      reasoningTokens: parseNumber(get(row, "reasoningTokens")),
+      provider: text("provider"),
+      group: text("group"),
     });
   }
   return out;

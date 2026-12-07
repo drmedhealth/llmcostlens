@@ -8,6 +8,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- My usage, advanced analysis: JSON import (OpenRouter /activity, OpenAI and Anthropic usage
+  and cost reports, LiteLLM, Langfuse, JSON Lines) and one-click import of the last 30 days
+  from OpenRouter with a management key; cached / cache-write / reasoning token, provider and
+  API key columns; cost units (dollars, cents, micros); month-end forecast with an 80% range
+  and a remembered monthly budget; unusual-day detection naming the model and key that jumped;
+  volume / mix / rate waterfall; prompt-caching savings; cost per request and percentiles;
+  billed vs list price check; what-if simulator; model-fit tip; summary download and print.
+  OpenRouter cache read / write prices are now kept in the model catalogue.
+
 - `/my-usage`: a free, private personal spend tracker. Upload a usage CSV (OpenRouter,
   OpenAI, Anthropic or any similar export; columns auto-detected and editable) for spend by
   model and per day, a 30-day run rate, cheaper models to test with estimated savings, and

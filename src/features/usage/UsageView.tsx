@@ -1,18 +1,18 @@
 "use client";
 
-import { FileUp, ShieldCheck, Sparkles } from "lucide-react";
+import { Download, FileUp, Printer, ShieldCheck, Sparkles } from "lucide-react";
 import { useMemo, useRef, useState, type DragEvent } from "react";
 
 import { ChartPanel } from "@/components/charts/ChartPanel";
 import { HBarChart } from "@/components/charts/HBarChart";
-import { LineChart } from "@/components/charts/LineChart";
 import { CompanyBadge } from "@/components/ui/CompanyBadge";
 import { Notice } from "@/components/ui/Notice";
-import { compact, longDate, pct, usd } from "@/lib/analytics/format";
+import { compact, longDate, pct, signedPct, usd } from "@/lib/analytics/format";
 import { baseSlug } from "@/lib/data/normalize";
 import {
   ROLE_LABELS,
   detectColumns,
+  detectCostUnit,
   guessWideMetric,
   looksWide,
   parseCsv,
@@ -20,10 +20,15 @@ import {
   wideToRecords,
   type ColumnMap,
   type ColumnRole,
+  type CostUnit,
   type CsvTable,
+  type UsageRecord,
   type WideMetric,
 } from "@/lib/usage/csv";
+import { jsonToTable, looksLikeJson } from "@/lib/usage/json";
 import { listPrice, suggestSavings, summarize, usageTips } from "@/lib/usage/analyze";
+import { findAnomalies, forecast } from "@/lib/usage/forecast";
+import { cacheAnalysis, runRate } from "@/lib/usage/insights";
 import { sampleUsageCsv } from "@/lib/usage/sample";
 import type { TableData } from "@/lib/viz/exporting";
 import { companyColor } from "@/lib/viz/palette";
@@ -31,7 +36,18 @@ import { useDataset } from "@/features/data/DataProvider";
 import { useDataStore } from "@/stores/dataStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 
+import { ActivityImport } from "./ActivityImport";
+import {
+  BreakdownPanel,
+  CachePanel,
+  ChangePanel,
+  DailyPanel,
+  ForecastPanel,
+  USAGE_CITE,
+  UnitsPanel,
+} from "./InsightPanels";
 import { KeyCheck } from "./KeyCheck";
+import { Simulator } from "./Simulator";
 
 const MAX_BYTES = 25 * 1024 * 1024;
 const ROLES: readonly ColumnRole[] = [
@@ -41,17 +57,22 @@ const ROLES: readonly ColumnRole[] = [
   "tokens",
   "promptTokens",
   "completionTokens",
+  "cachedTokens",
+  "cacheWriteTokens",
+  "reasoningTokens",
   "requests",
+  "provider",
+  "group",
 ];
 const perM = (pricePerToken: number | null) =>
   pricePerToken == null ? "–" : `${usd(pricePerToken * 1e6)}/M`;
-const CITE = [
-  "Your file is analysed in this browser only and never uploaded. Prices: OpenRouter's public model list, looked up live.",
-];
+const CITE = USAGE_CITE;
 
 interface Loaded {
   name: string;
   table: CsvTable;
+  /** Recognised JSON shape ("OpenAI usage"), when the file was JSON. */
+  shape?: string;
 }
 
 /** Models with real volume on OpenRouter in the last 7 days: candidates must be among them. */
@@ -80,6 +101,7 @@ export function UsageView() {
   const [map, setMap] = useState<ColumnMap>({});
   const [wide, setWide] = useState(false);
   const [wideMetric, setWideMetric] = useState<WideMetric>("cost");
+  const [costUnit, setCostUnit] = useState<CostUnit>("usd");
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const catalogue = useDataStore((s) => s.models);
@@ -88,7 +110,20 @@ export function UsageView() {
   const proven = useProven();
 
   const load = (name: string, text: string) => {
-    const table = parseCsv(text);
+    let table: CsvTable;
+    let shape: string | undefined;
+    let unit: CostUnit | undefined;
+    if (looksLikeJson(name, text)) {
+      try {
+        const j = jsonToTable(text);
+        table = j.table;
+        shape = j.shape;
+        unit = j.costUnit;
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "That JSON file could not be read.");
+        return;
+      }
+    } else table = parseCsv(text);
     if (table.headers.length === 0 || table.rows.length === 0) {
       setError("That file has no rows. Export a CSV with one row per day or per model.");
       return;
@@ -99,7 +134,8 @@ export function UsageView() {
     setMap(detected);
     setWide(isWide);
     setWideMetric(guessWideMetric(table));
-    setLoaded({ name, table });
+    setCostUnit(unit ?? detectCostUnit(table.headers, detected));
+    setLoaded({ name, table, shape });
   };
 
   const readFile = async (file: File | undefined) => {
@@ -108,8 +144,13 @@ export function UsageView() {
       setError("That file is larger than 25 MB. Export a shorter period or group by day.");
       return;
     }
-    if (!/\.(csv|tsv|txt)$/i.test(file.name) && !/csv|text/.test(file.type)) {
-      setError("Please choose a CSV file (for example the Activity export from OpenRouter).");
+    if (
+      !/\.(csv|tsv|txt|json|jsonl|ndjson)$/i.test(file.name) &&
+      !/csv|text|json/.test(file.type)
+    ) {
+      setError(
+        "Please choose a CSV or JSON file (for example the Activity export from OpenRouter).",
+      );
       return;
     }
     load(file.name, await file.text());
@@ -125,8 +166,8 @@ export function UsageView() {
     if (!loaded) return [];
     return wide && map.date !== undefined
       ? wideToRecords(loaded.table, map.date, wideMetric)
-      : toRecords(loaded.table, map);
-  }, [loaded, map, wide, wideMetric]);
+      : toRecords(loaded.table, map, { costUnit });
+  }, [loaded, map, wide, wideMetric, costUnit]);
   const summary = useMemo(
     () => (records.length ? summarize(records, catalogue) : null),
     [records, catalogue],
@@ -146,7 +187,8 @@ export function UsageView() {
         <ShieldCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-ok" />
         <span>
           <strong>Private by design.</strong> Your file is read and analysed inside this browser
-          tab. Nothing is uploaded or stored, and closing the tab clears it.
+          tab. It is never uploaded or stored, and closing the tab clears it. (Only a budget you
+          type is remembered.)
         </span>
       </p>
 
@@ -172,14 +214,14 @@ export function UsageView() {
             data-testid="usage-drop"
           >
             <FileUp aria-hidden className="size-7 text-muted" />
-            <p className="text-sm">Drop a CSV here, or</p>
+            <p className="text-sm">Drop a CSV or JSON export here, or</p>
             <div className="flex flex-wrap justify-center gap-2">
               <button
                 type="button"
                 className="btn-accent btn-sm"
                 onClick={() => inputRef.current?.click()}
               >
-                Choose CSV file
+                Choose file
               </button>
               <button
                 type="button"
@@ -193,9 +235,9 @@ export function UsageView() {
             <input
               ref={inputRef}
               type="file"
-              accept=".csv,.tsv,.txt,text/csv"
+              accept=".csv,.tsv,.txt,.json,.jsonl,.ndjson,text/csv,application/json"
               className="sr-only"
-              aria-label="Usage CSV file"
+              aria-label="Usage CSV or JSON file"
               data-testid="usage-file"
               onChange={(e) => void readFile(e.target.files?.[0])}
             />
@@ -208,9 +250,10 @@ export function UsageView() {
           {loaded && (
             <p className="mt-3 font-mono text-[11px] text-muted" data-testid="usage-loaded">
               Loaded {loaded.name}: {loaded.table.rows.length} rows, {loaded.table.headers.length}{" "}
-              columns
+              columns{loaded.shape ? ` · recognised as ${loaded.shape}` : ""}
             </p>
           )}
+          <ActivityImport onLoad={load} />
         </div>
         <div className="panel p-5 text-sm">
           <h3 className="text-lg">Where to get the file</h3>
@@ -221,11 +264,16 @@ export function UsageView() {
             </li>
             <li>
               <strong>OpenAI</strong> or <strong>Anthropic</strong>: the usage or cost page in your
-              console, export as CSV.
+              console, export as CSV. The JSON from their usage and cost APIs works too (Anthropic
+              amounts in cents are converted).
             </li>
             <li>
-              Any CSV with a date, a model name and cost or tokens works. You can fix the columns
-              below.
+              <strong>Google Cloud</strong> billing cost table, <strong>LiteLLM</strong> spend logs
+              or <strong>Langfuse</strong> exports: CSV or JSON.
+            </li>
+            <li>
+              Any CSV or JSON with a date, a model name and cost or tokens works. Cached tokens,
+              provider and API key columns unlock more analysis. You can fix the columns below.
             </li>
           </ul>
         </div>
@@ -266,6 +314,23 @@ export function UsageView() {
                 </select>
               </label>
             ))}
+            {!wide && (
+              <label className="flex flex-col gap-1 text-sm">
+                <span className="font-mono text-[11px] tracking-wider text-muted uppercase">
+                  Cost is in
+                </span>
+                <select
+                  className="input py-1 text-sm"
+                  value={costUnit}
+                  onChange={(e) => setCostUnit(e.target.value as CostUnit)}
+                  data-testid="cost-unit"
+                >
+                  <option value="usd">US dollars</option>
+                  <option value="cents">US cents</option>
+                  <option value="micros">Micros (millionths of a dollar)</option>
+                </select>
+              </label>
+            )}
             {wide && (
               <label className="flex flex-col gap-1 text-sm">
                 <span className="font-mono text-[11px] tracking-wider text-muted uppercase">
@@ -300,9 +365,12 @@ export function UsageView() {
       {summary && (
         <Results
           summary={summary}
+          records={records}
           suggestions={suggestions}
           tips={tips}
           catalogueReady={catalogueStatus === "ready"}
+          proven={proven}
+          fileName={loaded?.name ?? "usage"}
         />
       )}
 
@@ -313,16 +381,24 @@ export function UsageView() {
 
 function Results({
   summary,
+  records,
   suggestions,
   tips,
   catalogueReady,
+  proven,
+  fileName,
 }: {
   summary: ReturnType<typeof summarize>;
+  records: readonly UsageRecord[];
   suggestions: ReturnType<typeof suggestSavings>;
   tips: ReturnType<typeof usageTips>;
   catalogueReady: boolean;
+  proven: ReadonlySet<string>;
+  fileName: string;
 }) {
   const promptShare = useSettingsStore((s) => s.promptShare);
+  const catalogue = useDataStore((s) => s.models);
+  const rr = useMemo(() => runRate(summary.days, summary), [summary]);
   const measure = summary.hasCost ? "cost" : "tokens";
   const valueOf = (m: (typeof summary.models)[number]) => (measure === "cost" ? m.cost : m.tokens);
   const total = measure === "cost" ? summary.cost : summary.tokens;
@@ -361,9 +437,79 @@ function Results({
     0,
   );
 
+  const report = () => {
+    // Aggregates only: no raw rows, so the file is safe to share with a team.
+    const f = forecast(summary.days.map((d) => ({ date: d.date, value: d.cost })));
+    const data = {
+      generatedBy: "LLMCostLens My usage (llmcostlens.com/my-usage)",
+      source: fileName,
+      period: { from: summary.first, to: summary.last, days: summary.spanDays },
+      totals: {
+        spendUsd: summary.hasCost ? summary.cost : null,
+        tokens: summary.hasTokens ? summary.tokens : null,
+        requests: summary.hasRequests ? summary.requests : null,
+        per30DaysUsd: summary.hasCost ? summary.monthlyRate : null,
+        last7DaysUsd: rr.last7,
+      },
+      forecast:
+        f && summary.hasCost
+          ? {
+              month: f.month,
+              monthToDate: f.monthToDate,
+              monthEnd: f.monthEnd,
+              range: [f.monthEndLow, f.monthEndHigh],
+              next30: f.next30,
+            }
+          : null,
+      unusualDays: findAnomalies(summary.days.map((d) => ({ date: d.date, value: d.cost }))),
+      caching: summary.hasSplit ? cacheAnalysis(summary, 0.5) : null,
+      models: summary.models.map((m) => ({
+        name: m.name,
+        company: m.company,
+        spendUsd: m.cost,
+        tokens: m.tokens,
+        promptTokens: m.promptTokens,
+        completionTokens: m.completionTokens,
+        cachedTokens: m.cachedTokens,
+        requests: m.requests,
+      })),
+      byKeyOrApp: summary.groups,
+      byProvider: summary.providers,
+      cheaperToTest: suggestions.map((s) => ({
+        model: s.usage.name,
+        alternatives: s.alternatives.map((a) => ({
+          name: a.name,
+          monthlySavingUsd: a.monthlySaving,
+        })),
+      })),
+      tips: tips.map((t) => t.title),
+    };
+    const json = JSON.stringify(
+      data,
+      (k, v: unknown) => (k === "usage" || k === "match" ? undefined : v),
+      2,
+    );
+    const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `ai-spend-summary-${summary.last ?? "report"}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="space-y-6" data-testid="usage-results">
-      <dl className="panel grid grid-cols-2 p-0 sm:grid-cols-3 lg:grid-cols-5 [&>div]:border-r [&>div]:border-b [&>div]:border-line/40 [&>div]:p-4">
+      <div className="flex flex-wrap items-center justify-end gap-2 print:hidden">
+        <button type="button" className="btn-outline btn-sm" onClick={report}>
+          <Download aria-hidden className="size-3.5" />
+          Download summary (JSON)
+        </button>
+        <button type="button" className="btn-outline btn-sm" onClick={() => window.print()}>
+          <Printer aria-hidden className="size-3.5" />
+          Print or save as PDF
+        </button>
+      </div>
+      <dl className="panel grid grid-cols-2 p-0 sm:grid-cols-3 lg:grid-cols-6 [&>div]:border-r [&>div]:border-b [&>div]:border-line/40 [&>div]:p-4">
         <div className="bg-accent text-accent-ink">
           <dt className="font-mono text-[11px] tracking-wider text-accent-ink/80 uppercase">
             {summary.hasCost ? "Spend" : "Tokens"}
@@ -379,7 +525,22 @@ function Results({
               Per 30 days
             </dt>
             <dd className="num font-display text-2xl font-semibold">{usd(summary.monthlyRate)}</dd>
-            <dd className="font-mono text-[11px] text-muted">at your average daily rate</dd>
+            <dd className="font-mono text-[11px] text-muted">
+              at your average daily rate · {usd(rr.annual)}/yr
+            </dd>
+          </div>
+        )}
+        {summary.hasCost && rr.last7 != null && (
+          <div data-testid="usage-runrate">
+            <dt className="font-mono text-[11px] tracking-wider text-muted uppercase">
+              Last 7 days
+            </dt>
+            <dd className="num font-display text-2xl font-semibold">{usd(rr.last7)}</dd>
+            <dd className="font-mono text-[11px] text-muted">
+              {rr.wow == null
+                ? `${usd(rr.monthly7)} per 30 days`
+                : `${signedPct(rr.wow, 0)} vs the week before`}
+            </dd>
           </div>
         )}
         {summary.hasTokens && summary.hasCost && (
@@ -409,7 +570,10 @@ function Results({
         </div>
       </dl>
 
+      <ForecastPanel summary={summary} />
+
       <div className="grid gap-6 xl:grid-cols-[1fr_1fr] [&>*]:min-w-0">
+        <DailyPanel summary={summary} records={records} />
         <ChartPanel
           title={summary.hasCost ? "Spend by model" : "Tokens by model"}
           description={`Bar chart of ${measure} by model. Largest: ${summary.models[0]?.name ?? "none"}.`}
@@ -419,47 +583,32 @@ function Results({
         >
           <HBarChart data={bars} format={fmt} labelWidth={150} />
         </ChartPanel>
-        {summary.days.length > 1 ? (
-          <ChartPanel
-            title={summary.hasCost ? "Spend per day" : "Tokens per day"}
-            description={`Line chart of daily ${measure} from ${summary.first} to ${summary.last}.`}
-            table={{
-              columns: [
-                { key: "date", label: "Date" },
-                { key: "v", label: summary.hasCost ? "Spend" : "Tokens", numeric: true },
-              ],
-              rows: summary.days.map((d) => ({
-                date: d.date,
-                v: summary.hasCost ? usd(d.cost) : compact(d.tokens),
-              })),
-            }}
-            citations={CITE}
-            testId="usage-by-day"
-          >
-            <LineChart
-              dates={summary.days.map((d) => d.date)}
-              series={[
-                {
-                  key: "total",
-                  label: summary.hasCost ? "Spend" : "Tokens",
-                  color: "rgb(var(--c-cyan))",
-                  values: summary.days.map((d) => (summary.hasCost ? d.cost : d.tokens)),
-                },
-              ]}
-              yFormat={fmt}
-              height={260}
-            />
-          </ChartPanel>
-        ) : (
-          <Notice tone="info" title="No daily breakdown" role="note">
-            Add a date column (or export grouped by day) to see spend over time.
-          </Notice>
-        )}
       </div>
+
+      {(summary.groups.length > 0 || summary.providers.length > 0) && (
+        <div className="grid gap-6 xl:grid-cols-[1fr_1fr] [&>*]:min-w-0">
+          <BreakdownPanel
+            title="By API key, app or project"
+            rows={summary.groups}
+            summary={summary}
+            testId="usage-by-group"
+          />
+          <BreakdownPanel
+            title="By provider"
+            rows={summary.providers}
+            summary={summary}
+            testId="usage-by-provider"
+          />
+        </div>
+      )}
+
+      <ChangePanel summary={summary} records={records} />
+      <CachePanel summary={summary} />
+      <UnitsPanel summary={summary} records={records} />
 
       <section aria-labelledby="savings-title" className="panel p-5" data-testid="usage-savings">
         <h2 id="savings-title" className="text-xl">
-          3. Cheaper models to test
+          Cheaper models to test
         </h2>
         <p className="mt-1 text-sm text-muted">
           Each pick costs at least 30% less at list price, has the context window you need, is not
@@ -510,10 +659,17 @@ function Results({
         )}
       </section>
 
+      <Simulator
+        summary={summary}
+        catalogue={catalogue}
+        proven={proven}
+        promptShare={promptShare}
+      />
+
       {tips.length > 0 && (
         <section aria-labelledby="tips-title" className="panel p-5" data-testid="usage-tips">
           <h2 id="tips-title" className="text-xl">
-            4. Other ways to cut cost
+            Other ways to cut cost
           </h2>
           <ul className="mt-4 grid gap-4 md:grid-cols-2">
             {tips.map((t) => (

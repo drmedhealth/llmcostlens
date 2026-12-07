@@ -86,7 +86,12 @@ export const ModelSchema = z
       .nullable()
       .optional(),
     pricing: z
-      .object({ prompt: PriceSchema, completion: PriceSchema })
+      .object({
+        prompt: PriceSchema,
+        completion: PriceSchema,
+        input_cache_read: PriceSchema.optional(),
+        input_cache_write: PriceSchema.optional(),
+      })
       .loose()
       .nullable()
       .optional(),
@@ -113,6 +118,9 @@ export const ModelRecordSchema = z.object({
   open: z.boolean().nullable(),
   /** Announced retirement date (YYYY-MM-DD), if any. Optional so older session caches parse. */
   expires: z.string().nullable().optional(),
+  /** Price per cached input token read, and written, when the model supports prompt caching. */
+  cacheRead: z.number().nullable().optional(),
+  cacheWrite: z.number().nullable().optional(),
 });
 export type ModelRecord = z.infer<typeof ModelRecordSchema>;
 
@@ -136,5 +144,7 @@ export function toModelRecord(model: OpenRouterModel): ModelRecord {
     tokenizer: model.architecture?.tokenizer ?? null,
     open: typeof model.is_open_weight === "boolean" ? model.is_open_weight : null,
     expires: toIsoDay(model.expiration_date),
+    cacheRead: model.pricing?.input_cache_read ?? null,
+    cacheWrite: model.pricing?.input_cache_write ?? null,
   };
 }

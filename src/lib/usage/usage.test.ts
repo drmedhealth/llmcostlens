@@ -50,7 +50,7 @@ const CATALOGUE = [
 
 describe("CSV parsing and column detection", () => {
   it("parses quotes, CRLF, BOM and semicolons", () => {
-    const t = parseCsv('﻿Date;Model;"Cost, USD"\r\n2026-12-01;"a/b ""x""";"1,5"\r\n\r\n');
+    const t = parseCsv('\uFEFFDate;Model;"Cost, USD"\r\n2026-12-01;"a/b ""x""";"1,5"\r\n\r\n');
     expect(t.headers).toEqual(["Date", "Model", "Cost, USD"]);
     expect(t.rows).toEqual([["2026-12-01", 'a/b "x"', "1,5"]]);
   });
@@ -101,7 +101,7 @@ describe("CSV parsing and column detection", () => {
     const long = parseCsv(
       "date,model,cost,prompt_tokens,completion_tokens\n2026-12-01,a/x,2,100,50\n,,,,\n",
     );
-    expect(toRecords(long, detectColumns(long.headers))).toEqual([
+    expect(toRecords(long, detectColumns(long.headers))).toMatchObject([
       {
         date: "2026-12-01",
         model: "a/x",

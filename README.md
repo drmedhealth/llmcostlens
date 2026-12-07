@@ -22,14 +22,26 @@ Open data from OpenRouter, honest statistics, 3D views, and no server. Bring you
   as a category treemap from OpenRouter's open task classifications, with each task's model
   ranking, token or request share, and which companies lead the most tasks. Shares of sampled,
   classified traffic over the last 7 days, not spend.
-- **My usage** (`/my-usage`): track your own AI spend and find savings. Upload a usage export
-  (OpenRouter Activity CSV, OpenAI or Anthropic console exports, or any CSV with a date, model
-  and cost or tokens; columns are detected and can be corrected, long or one-column-per-model
-  layouts). See spend by model and per day, a 30-day run rate, cheaper models **to test**
-  (at least 30% cheaper at list price, enough context, not retiring, not batch or preview, with
-  real recent volume on OpenRouter; same company first) and data-triggered tips (prompt
-  caching, output length, batch, long contexts). Optionally check one OpenRouter key's spend
-  via `GET /api/v1/key`. The file never leaves the browser; the key is used once, not saved.
+- **My usage** (`/my-usage`): track your own AI spend and find savings, privately.
+  - **Import:** CSV or JSON. OpenRouter Activity export, OpenAI and Anthropic console exports and
+    their usage / cost API JSON (Anthropic cents converted), Google Cloud billing cost table,
+    LiteLLM spend logs, Langfuse exports, or any file with a date, model and cost or tokens.
+    Columns (including cached, cache-write and reasoning tokens, provider and API key / app /
+    project) are detected by ranked rules and can be corrected; cost unit (dollars, cents,
+    micros) is selectable. Or import the last 30 days straight from OpenRouter's
+    `GET /api/v1/activity` with a management key (used once, not saved).
+  - **Analysis:** spend by model, day, key and provider; 30-day, 7-day and annual run rate;
+    month-end and 30-day **forecast** (weekday seasonality, capped trend, 80% range) with a
+    **budget burn-down**; **unusual-day detection** (rolling median + MAD) naming the model and
+    key that jumped; a **what-changed waterfall** (volume, model mix, price per token);
+    **prompt-caching** savings made and still available; cost and tokens **per request** (with
+    percentiles for per-request logs); **billed vs list price** reconciliation.
+  - **Savings:** cheaper models **to test** (at least 30% cheaper at list price, enough context,
+    not retiring, not batch or preview, real recent volume on OpenRouter; same company first),
+    a **what-if simulator** (move traffic, cache more, batch more), and data-triggered tips.
+  - **Share:** download an aggregate summary (JSON, no raw rows) or print to PDF.
+  - Optionally check one OpenRouter key's spend via `GET /api/v1/key`. The file never leaves
+    the browser; only a budget you type is remembered.
 - **Terrain** (`/terrain`): explorable 3D bar terrain (orbit, keyboard, presets, time scrubber,
   company filter) with a heatmap alternative.
 - **Compare** (`/compare?m=a,b,c`): 2 to 4 models side by side. Indexed growth (launch = 100),

@@ -17,6 +17,9 @@ export interface ModelUsage {
   promptTokens: number;
   completionTokens: number;
   requests: number;
+  cachedTokens: number;
+  cacheWriteTokens: number;
+  reasoningTokens: number;
   /** cost / tokens, when both are known. */
   effectivePrice: number | null;
 }
@@ -39,6 +42,25 @@ export interface UsageSummary {
   hasSplit: boolean;
   /** Spend per 30 days at the file's average daily rate. */
   monthlyRate: number;
+  cachedTokens: number;
+  cacheWriteTokens: number;
+  reasoningTokens: number;
+  hasCache: boolean;
+  hasRequests: boolean;
+  /** Spend by API key / app / project, and by provider, when the file has those columns. */
+  groups: Breakdown[];
+  providers: Breakdown[];
+}
+
+export interface Breakdown {
+  name: string;
+  cost: number;
+  tokens: number;
+  requests: number;
+}
+
+function breakdown(map: Map<string, Breakdown>): Breakdown[] {
+  return [...map.values()].sort((a, b) => b.cost - a.cost || b.tokens - a.tokens);
 }
 
 /** "DeepSeek V4 Flash 0731" and "DeepSeek V4 Flash 0423" are one model for advice purposes. */
@@ -94,6 +116,18 @@ export function summarize(
 ): UsageSummary {
   const byModel = new Map<string, ModelUsage>();
   const byDay = new Map<string, { cost: number; tokens: number }>();
+  const groups = new Map<string, Breakdown>();
+  const providers = new Map<string, Breakdown>();
+  const addTo = (map: Map<string, Breakdown>, name: string | null | undefined, r: UsageRecord) => {
+    if (!name) return;
+    const b = map.get(name) ?? { name, cost: 0, tokens: 0, requests: 0 };
+    b.cost += r.cost ?? 0;
+    b.tokens += r.tokens ?? 0;
+    b.requests += r.requests ?? 0;
+    map.set(name, b);
+  };
+  let hasCache = false;
+  let hasRequests = false;
   let hasCost = false;
   let hasTokens = false;
   let hasSplit = false;
@@ -114,6 +148,9 @@ export function summarize(
         promptTokens: 0,
         completionTokens: 0,
         requests: 0,
+        cachedTokens: 0,
+        cacheWriteTokens: 0,
+        reasoningTokens: 0,
         effectivePrice: null,
       };
       byModel.set(key, m);
@@ -132,6 +169,13 @@ export function summarize(
       m.completionTokens += r.completionTokens ?? 0;
     }
     m.requests += r.requests ?? 0;
+    if (r.requests != null) hasRequests = true;
+    if (r.cachedTokens != null || r.cacheWriteTokens != null) hasCache = true;
+    m.cachedTokens += r.cachedTokens ?? 0;
+    m.cacheWriteTokens += r.cacheWriteTokens ?? 0;
+    m.reasoningTokens += r.reasoningTokens ?? 0;
+    addTo(groups, r.group, r);
+    addTo(providers, r.provider, r);
     if (r.date) {
       const d = byDay.get(r.date) ?? { cost: 0, tokens: 0 };
       d.cost += r.cost ?? 0;
@@ -166,6 +210,13 @@ export function summarize(
     hasTokens,
     hasSplit,
     monthlyRate: (cost / spanDays) * 30,
+    cachedTokens: sum((m) => m.cachedTokens),
+    cacheWriteTokens: sum((m) => m.cacheWriteTokens),
+    reasoningTokens: sum((m) => m.reasoningTokens),
+    hasCache,
+    hasRequests,
+    groups: breakdown(groups),
+    providers: breakdown(providers),
   };
 }
 
@@ -275,11 +326,39 @@ export function usageTips(summary: UsageSummary): Tip[] {
       body: `${top.name} carries most of your bill. Routing only its simpler requests (classification, extraction, short answers) to a cheaper model often saves the most with the least risk.`,
     });
   const split = summary.promptTokens + summary.completionTokens;
-  if (summary.hasSplit && split > 0 && summary.promptTokens / split >= 0.75)
+  const cacheHit =
+    summary.hasCache && summary.promptTokens > 0
+      ? summary.cachedTokens / summary.promptTokens
+      : null;
+  if (
+    summary.hasSplit &&
+    split > 0 &&
+    summary.promptTokens / split >= 0.75 &&
+    (cacheHit == null || cacheHit < 0.5)
+  )
     tips.push({
       id: "caching",
       title: `${Math.round((summary.promptTokens / split) * 100)}% of tokens are input`,
-      body: "Input-heavy workloads usually resend the same system prompt or documents. Prompt caching (supported by Anthropic, OpenAI, Google and DeepSeek models) bills repeated input at a fraction of the price.",
+      body:
+        cacheHit == null
+          ? "Input-heavy workloads usually resend the same system prompt or documents. Prompt caching (supported by Anthropic, OpenAI, Google and DeepSeek models) bills repeated input at a fraction of the price."
+          : `Only ${Math.round(cacheHit * 100)}% of your input was read from cache. Put the fixed part of each prompt (instructions, tools, documents) first and keep it byte-identical so more of it is reused.`,
+    });
+  const premiumShort = summary.models.filter((m) => {
+    if (!m.match || m.requests <= 0 || !summary.hasSplit || m.cost <= 0) return false;
+    const price = listPrice(m.match, 0.8);
+    return (
+      price != null &&
+      price >= 5e-6 &&
+      m.promptTokens / m.requests < 2000 &&
+      m.completionTokens / m.requests < 300
+    );
+  });
+  if (premiumShort.length > 0)
+    tips.push({
+      id: "model-fit",
+      title: "Short requests on a premium model",
+      body: `${premiumShort.map((m) => m.name).join(", ")} handles requests averaging under 2k tokens in and 300 out. Short, simple tasks like these often run just as well on a smaller model at a fraction of the price.`,
     });
   if (summary.hasSplit && split > 0 && summary.completionTokens / split >= 0.5)
     tips.push({
