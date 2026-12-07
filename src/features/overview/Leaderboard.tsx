@@ -41,7 +41,8 @@ export function Leaderboard({
 }) {
   return (
     <div className="overflow-x-auto" data-testid="leaderboard">
-      <table className="data-table">
+      {/* Below 360px cells get tighter padding so Linux and Android fonts still fit at 320px. */}
+      <table className="data-table max-[359px]:[&_td]:px-1.5 max-[359px]:[&_th]:px-1.5">
         <thead>
           <tr>
             <th scope="col" className="n max-md:pl-1">
