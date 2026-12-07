@@ -146,3 +146,74 @@ await writeFile(resolve("public/data/rankings.json"), `${JSON.stringify(out)}\n`
 console.log(
   `SAMPLE rankings.json written: ${rows.length} rows, ${pool.length} candidate models, ${start}..${END}`,
 );
+
+// ---------- tasks.json (SYNTHETIC) ----------
+// Same shape as scripts/lib/tasks.mjs writes from OpenRouter's task classifications, flagged
+// meta.sample = true. Shares are made up; only the structure is real.
+const TASK_MODELS = [
+  "anthropic/claude-opus-5.5",
+  "anthropic/claude-sonnet-5.5",
+  "openai/gpt-6-luna",
+  "google/gemini-3.1-pro-preview",
+  "deepseek/deepseek-v4.1-flash",
+  "z-ai/glm-5.3-flash",
+  "x-ai/grok-code-fast-1",
+  "qwen/qwen3-coder",
+];
+const TASKS = [
+  ["code:general_impl", "Code Generation", "code", 0.21],
+  ["code:debugging", "Debugging", "code", 0.1],
+  ["code:review", "Code Review", "code", 0.06],
+  ["code:testing", "Testing & Verification", "code", 0.04],
+  ["code:devops", "Infrastructure & DevOps", "code", 0.03],
+  ["data:extraction", "Extraction", "data", 0.09],
+  ["data:classification", "Classification & Tagging", "data", 0.07],
+  ["data:evaluation", "Evaluation & Grading", "data", 0.05],
+  ["agent:planning", "Planning & Orchestration", "agent", 0.08],
+  ["agent:tool_use", "Tool Use", "agent", 0.06],
+  ["general:qa", "Question Answering", "general", 0.08],
+  ["general:writing", "Writing & Editing", "general", 0.06],
+  ["general:roleplay", "Roleplay", "general", 0.05],
+  ["general:translation", "Translation", "general", 0.02],
+];
+const MACROS = { code: "Code", data: "Data", agent: "Agent", general: "General" };
+const taskRand = rng(20261207);
+const r6 = (x) => Math.round(x * 1e6) / 1e6;
+const classifications = TASKS.map(([tag, display_name, macro_category, token_share]) => {
+  const picks = [...TASK_MODELS].sort(() => taskRand() - 0.5).slice(0, 5);
+  const weights = picks.map((_, i) => (5 - i) * (0.6 + taskRand()));
+  const sumW = weights.reduce((a, b) => a + b, 0) * 1.25; // top 5 cover ~80% of each task
+  return {
+    tag,
+    display_name,
+    macro_category,
+    usage_share: r6(token_share * (0.7 + taskRand() * 0.6)),
+    token_share: r6(token_share),
+    models: picks.map((id, i) => ({
+      id,
+      tag_usage_share: r6((weights[i] ?? 0) / sumW),
+      tag_token_share: r6((weights[i] ?? 0) / sumW),
+    })),
+  };
+});
+const macro_categories = Object.entries(MACROS).map(([key, label]) => {
+  const share = classifications
+    .filter((c) => c.macro_category === key)
+    .reduce((a, c) => a + c.token_share, 0);
+  return { key, label, usage_share: r6(share), token_share: r6(share) };
+});
+await writeFile(
+  resolve("public/data/tasks.json"),
+  `${JSON.stringify({
+    meta: {
+      as_of: "2026-12-05",
+      window_days: 7,
+      source: "openrouter-classifications",
+      sample: true,
+    },
+    macro_categories: macro_categories.sort((a, b) => b.token_share - a.token_share),
+    classifications: classifications.sort((a, b) => b.token_share - a.token_share),
+    fetched_at: null,
+  })}\n`,
+);
+console.log(`SAMPLE tasks.json written: ${classifications.length} tasks`);

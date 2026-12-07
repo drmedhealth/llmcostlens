@@ -83,3 +83,51 @@ export function companyLabel(companyId: string): string {
 export function isKnownCompany(id: string): boolean {
   return canonicalCompanyId(id) in COMPANY_LABELS;
 }
+
+/**
+ * Monograms for company badges: our own lettering in each company's chart colour, used instead
+ * of third-party logos (trademarks). Unknown companies get initials from their label.
+ */
+export const COMPANY_MONOGRAMS: Readonly<Record<string, string>> = {
+  anthropic: "A",
+  openai: "O",
+  google: "G",
+  "x-ai": "x",
+  deepseek: "DS",
+  qwen: "Q",
+  meta: "M",
+  mistralai: "Mi",
+  moonshotai: "Mo",
+  "z-ai": "Z",
+  minimax: "MM",
+  amazon: "Am",
+  microsoft: "Ms",
+  nvidia: "NV",
+  cohere: "Co",
+  xiaomi: "Xi",
+  baidu: "Bd",
+  tencent: "T",
+  bytedance: "BD",
+  perplexity: "Px",
+  stepfun: "St",
+  inclusionai: "iA",
+  "ibm-granite": "IB",
+  nousresearch: "N",
+  openrouter: "OR",
+  liquid: "Lq",
+  sakana: "Sk",
+  upstage: "Up",
+  writer: "W",
+  [OTHER_COMPANY]: "+",
+};
+
+export function companyMonogram(companyId: string): string {
+  const known = COMPANY_MONOGRAMS[companyId];
+  if (known) return known;
+  const words = companyLabel(companyId).split(/\s+/).filter(Boolean);
+  const letters =
+    words.length > 1
+      ? `${words[0]?.[0] ?? ""}${words[1]?.[0] ?? ""}`
+      : (words[0] ?? "?").slice(0, 2);
+  return letters || "?";
+}

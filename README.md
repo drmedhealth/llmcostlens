@@ -18,6 +18,10 @@ Open data from OpenRouter, honest statistics, 3D views, and no server. Bring you
   DOJ/FTC reading bands.
 - **Cost** (`/cost`): log-log price vs volume, estimated spend by company, and prices per million
   tokens. Spend = tokens × (p × prompt + (1 − p) × completion), with p on a slider (default 0.8).
+- **Tasks** (`/tasks`): top models by task (code generation, debugging, extraction, writing…)
+  as a category treemap from OpenRouter's open task classifications, with each task's model
+  ranking, token or request share, and which companies lead the most tasks. Shares of sampled,
+  classified traffic over the last 7 days, not spend.
 - **Terrain** (`/terrain`): explorable 3D bar terrain (orbit, keyboard, presets, time scrubber,
   company filter) with a heatmap alternative.
 - **Compare** (`/compare?m=a,b,c`): 2 to 4 models side by side. Indexed growth (launch = 100),
@@ -94,6 +98,7 @@ OpenRouter allows **500 Data API requests a day per account**, shared with the d
 | -------------------------- | ------------------------------------ | --------------------------------------------------------------------------------- |
 | Daily tokens by model      | OpenRouter rankings Data API         | **CC BY 4.0**. Stored in `public/data/rankings.json` with its `meta` block.       |
 | Model names, dates, prices | OpenRouter `/api/v1/models`          | Looked up live by each browser and **not redistributed** (OpenRouter Terms).      |
+| Top models by task (7 day) | OpenRouter task classifications API  | **CC BY 4.0**. Shares only, stored in `public/data/tasks.json`, refreshed daily.  |
 | Daily share by lab / model | Vercel AI Gateway leaderboards       | **CC BY 4.0**. Committed in `public/data/vercel-{labs,models}.json`, with notice. |
 | Official disclosures       | Company statements, linked per entry | Quoted with source links; `src/data/disclosures.json`, `kind` official/estimate.  |
 

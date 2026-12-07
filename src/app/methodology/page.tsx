@@ -342,6 +342,31 @@ export default function MethodologyPage() {
             </li>
           </ul>
 
+          <h2 id="tasks">Top models by task</h2>
+          <ul>
+            <li>
+              Source: OpenRouter&rsquo;s task classifications from its Data API (
+              <code>/api/v1/classifications/task?window=7d</code>, CC BY 4.0), fetched once a day
+              into <code>public/data/tasks.json</code> by the same workflow as the rankings.
+            </li>
+            <li>
+              OpenRouter labels a <em>sample</em> of requests by task and publishes only shares:
+              each task&rsquo;s share of classified tokens and requests over the last 7 days, and
+              each top model&rsquo;s share within that task. Unlabelled traffic is excluded, there
+              are no absolute volumes and no spend, so these shares are not comparable with the
+              token totals elsewhere on the site.
+            </li>
+            <li>
+              Model shares list the top models only, so they can add up to less than 100%.
+              &ldquo;Leads the most tasks&rdquo; counts the tasks where a company&rsquo;s model has
+              the highest share.
+            </li>
+            <li>
+              Company badges are our own monograms in each company&rsquo;s chart colour, not company
+              logos.
+            </li>
+          </ul>
+
           <h2 id="sources">Comparing sources</h2>
           <ul>
             <li>

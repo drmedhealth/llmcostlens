@@ -1,8 +1,9 @@
 name: Refresh data
 
 # Daily refresh of the open data snapshots shipped with the site:
-#  - public/data/rankings.json from OpenRouter's rankings Data API (CC BY 4.0). Needs the
-#    repository secret OPENROUTER_DATA_KEY; without it this step skips with a notice. Uses 1 Data
+#  - public/data/rankings.json from OpenRouter's rankings Data API (CC BY 4.0), and
+#    public/data/tasks.json from its task-classification endpoint (same licence). Needs the
+#    repository secret OPENROUTER_DATA_KEY; without it this step skips with a notice. Uses 2 Data
 #    API request per run (OpenRouter allows 500 a day per account). Complete UTC days only: the
 #    request ends yesterday.
 #  - public/data/vercel-labs.json and vercel-models.json from the Vercel AI Gateway leaderboard
@@ -64,12 +65,13 @@ jobs:
         continue-on-error: true
         run: node scripts/fetch-vercel.mjs
       - name: Validate snapshots against the browser schemas
-        run: npx vitest run src/lib/data/snapshot.test.ts src/lib/data/vercel.test.ts scripts/lib
+        run: npx vitest run src/lib/data/snapshot.test.ts src/lib/data/vercel.test.ts src/lib/data/tasks.test.ts scripts/lib
       - uses: actions/upload-artifact@v4
         with:
           name: data-snapshots
           path: |
             public/data/rankings.json
+            public/data/tasks.json
             public/data/vercel-labs.json
             public/data/vercel-models.json
           retention-days: 3
@@ -93,7 +95,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          FILES="public/data/rankings.json public/data/vercel-labs.json public/data/vercel-models.json"
+          FILES="public/data/rankings.json public/data/tasks.json public/data/vercel-labs.json public/data/vercel-models.json"
           if git diff --quiet -- $FILES; then
             echo "No data change."
             exit 0

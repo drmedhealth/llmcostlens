@@ -130,6 +130,22 @@ function Dashboard({ ds }: { ds: Dataset }) {
 
   return (
     <div className="space-y-6">
+      <p
+        role="note"
+        data-testid="scope-callout"
+        className="flex flex-wrap items-baseline gap-x-2 gap-y-1 rounded-xs border border-line/40 bg-surface px-4 py-3 text-sm text-ink"
+      >
+        <strong className="font-semibold">
+          Usage through OpenRouter and Vercel AI Gateway, not each company&apos;s total.
+        </strong>
+        <span className="text-muted">
+          Most ChatGPT, Claude and Gemini traffic goes direct to OpenAI, Anthropic and Google, so
+          those models look smaller here than they are overall.
+        </span>
+        <Link href="/disclosures" className="font-semibold text-cyan underline underline-offset-2">
+          Company-reported totals
+        </Link>
+      </p>
       <div>
         <KpiStrip kpis={kpis} pricing={pricing === "ready"} />
         {ds.provisional && (

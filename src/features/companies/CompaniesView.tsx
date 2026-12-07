@@ -11,6 +11,7 @@ import { Legend } from "@/components/charts/primitives";
 import { ShareStackChart } from "@/components/charts/ShareStackChart";
 import { SmallMultiples } from "@/components/charts/SmallMultiples";
 import { Treemap, type TreeCompany } from "@/components/charts/Treemap";
+import { CompanyBadge } from "@/components/ui/CompanyBadge";
 import { estimatedSpend } from "@/lib/analytics/cost";
 import { compact, pct, signedPct, usd } from "@/lib/analytics/format";
 import {
@@ -250,11 +251,7 @@ function CompanyIndex({ ds, w }: { ds: Dataset; w: DayWindow }) {
                         href={`/companies?c=${encodeURIComponent(g.key)}`}
                         className="inline-flex items-center gap-1.5 font-medium hover:underline"
                       >
-                        <span
-                          aria-hidden
-                          className="inline-block size-2.5"
-                          style={{ backgroundColor: companyColor(g.companyId) }}
-                        />
+                        <CompanyBadge companyId={g.companyId} />
                         {g.label}
                       </Link>
                     </td>
@@ -321,11 +318,7 @@ function CompanyDetail({ ds, w, id }: { ds: Dataset; w: DayWindow; id: string })
           <ArrowLeft aria-hidden className="size-3.5" /> All companies
         </Link>
         <div className="mt-2 flex flex-wrap items-center gap-3">
-          <span
-            aria-hidden
-            className="inline-block size-4"
-            style={{ backgroundColor: companyColor(id) }}
-          />
+          <CompanyBadge companyId={id} size={28} />
           <h2 className="text-2xl sm:text-3xl">{label}</h2>
           <span className="chip">{pct(companyTotal / windowTotal)} of tokens</span>
           <span className="chip">{compact(companyTotal)} tokens</span>

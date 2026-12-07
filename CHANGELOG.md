@@ -6,6 +6,23 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `/tasks`: top models by task from OpenRouter's task classifications (CC BY 4.0, 7-day
+  shares), refreshed daily into `public/data/tasks.json`; category treemap, per-task model
+  ranking, token/request share toggle and "who leads the most tasks".
+- Company monogram badges (own design, not logos) in the leaderboard, models, companies, cost
+  and tasks views.
+- Overview callout: the data is OpenRouter and Vercel AI Gateway traffic, not company totals,
+  with a link to company-reported figures.
+
+### Fixed
+
+- Overview leaderboard fits phone screens: rank change and the 30-day trend move under the
+  rank and model name below 768px instead of scrolling sideways.
+- E2E tests build against the deterministic sample data, so the daily data refresh cannot
+  break CI.
+
 ## [1.1.0] - 2026-12-06
 
 ### Added

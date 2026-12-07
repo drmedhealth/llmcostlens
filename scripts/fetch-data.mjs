@@ -1,4 +1,5 @@
-// Refreshes public/data/rankings.json from OpenRouter's rankings Data API (last 366 days).
+// Refreshes public/data/rankings.json from OpenRouter's rankings Data API (last 366 days), and
+// public/data/tasks.json from its task-classification endpoint (last 7 days, shares only).
 //   OPENROUTER_API_KEY=... node scripts/fetch-data.mjs
 // Rankings data: OpenRouter, CC BY 4.0. The `meta` block is kept verbatim for attribution.
 // Only the CC BY rankings are stored. The model catalogue (names, prices) is NOT redistributed:
@@ -7,6 +8,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import { contentChanged, parseRankings, rankingsUrl, rankingsWindow } from "./lib/refresh.mjs";
+import { TASKS_URL, parseTasks } from "./lib/tasks.mjs";
 
 const dataDir = resolve(process.cwd(), "public", "data");
 const UA = { "User-Agent": "llmcostlens-data-refresh", Accept: "application/json" };
@@ -44,6 +46,33 @@ async function refreshRankings(key) {
   );
 }
 
+async function refreshTasks(key) {
+  const file = resolve(dataDir, "tasks.json");
+  const next = { ...parseTasks(await getJson(TASKS_URL, { Authorization: `Bearer ${key}` })) };
+  if (!contentChanged(await readJson(file), next, "classifications")) {
+    console.log("tasks.json unchanged");
+    return;
+  }
+  await writeFile(
+    file,
+    `${JSON.stringify({ ...next, fetched_at: new Date().toISOString() })}
+`,
+  );
+  console.log(
+    `tasks.json written (${next.classifications.length} tasks, ${next.meta.window_days}-day window, as of ${next.meta.as_of})`,
+  );
+}
+
 const key = process.env.OPENROUTER_API_KEY?.trim();
-if (key) await refreshRankings(key);
-else console.log("OPENROUTER_API_KEY not set: rankings.json left untouched.");
+if (key) {
+  await refreshRankings(key);
+  // The task view is secondary: a failure here keeps the previous tasks.json and never blocks
+  // the rankings refresh above.
+  try {
+    await refreshTasks(key);
+  } catch (error) {
+    console.warn(
+      `::warning title=Task data not refreshed::${error instanceof Error ? error.message : error}`,
+    );
+  }
+} else console.log("OPENROUTER_API_KEY not set: rankings.json left untouched.");

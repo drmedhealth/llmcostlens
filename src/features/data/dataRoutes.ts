@@ -1,5 +1,5 @@
 /**
- * Routes that show OpenRouter rankings. Only these (or a component that reads the dataset) load
+ * Routes that show OpenRouter rankings (/tasks also needs the catalogue for model names). Only these (or a component that reads the dataset) load
  * `/data/rankings.json` and look up OpenRouter's public catalogue. Every other page
  * (privacy, terms, support, settings, methodology, disclosures, 404) makes no data request.
  * A unit test checks that every page route is classified.
@@ -12,6 +12,7 @@ export const DATA_ROUTES = [
   "/compare",
   "/lifecycle",
   "/insights",
+  "/tasks",
   "/sources",
   "/terrain",
   "/analyst",

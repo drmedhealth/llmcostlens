@@ -5,6 +5,7 @@ import { useId, useMemo, useState } from "react";
 import { ChartPanel } from "@/components/charts/ChartPanel";
 import { HBarChart } from "@/components/charts/HBarChart";
 import { ScatterChart, type ScatterPoint } from "@/components/charts/ScatterChart";
+import { CompanyBadge } from "@/components/ui/CompanyBadge";
 import { SPEND_CAVEAT, blendedPrice, estimatedSpend, perMillion } from "@/lib/analytics/cost";
 import { compact, pct, usd } from "@/lib/analytics/format";
 import { groupSeries, rankGroups, type DayWindow } from "@/lib/analytics/series";
@@ -253,11 +254,7 @@ function CostCharts({ ds, w }: { ds: Dataset; w: DayWindow }) {
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1.5 hover:underline"
                       >
-                        <span
-                          aria-hidden
-                          className="inline-block size-2.5"
-                          style={{ backgroundColor: companyColor(g.companyId) }}
-                        />
+                        <CompanyBadge companyId={g.companyId} />
                         {g.label}
                         <span className="sr-only">(prices on OpenRouter, opens in a new tab)</span>
                       </a>

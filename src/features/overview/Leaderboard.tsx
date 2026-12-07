@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import { Sparkline } from "@/components/charts/LineChart";
+import { CompanyBadge } from "@/components/ui/CompanyBadge";
 import { compact, pct } from "@/lib/analytics/format";
 import { companyColor } from "@/lib/viz/palette";
 
@@ -80,6 +81,8 @@ export function Leaderboard({
                 <RankDelta delta={r.delta} />
               </td>
               <td>
+                {/* Phones hide the Company column, so the badge sits with the model name. */}
+                <CompanyBadge companyId={r.companyId} size={16} className="mr-1.5 sm:hidden" />
                 <Link
                   href={`/models?m=${encodeURIComponent(r.key)}`}
                   className="font-medium underline-offset-2 hover:underline"
@@ -102,11 +105,7 @@ export function Leaderboard({
               </td>
               <td className="max-sm:hidden">
                 <span className="inline-flex items-center gap-1.5">
-                  <span
-                    aria-hidden
-                    className="inline-block size-2.5"
-                    style={{ backgroundColor: companyColor(r.companyId) }}
-                  />
+                  <CompanyBadge companyId={r.companyId} />
                   {r.company}
                 </span>
               </td>

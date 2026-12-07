@@ -8,6 +8,7 @@ import { BarRace, type RaceItem } from "@/components/charts/BarRace";
 import { BumpChart } from "@/components/charts/BumpChart";
 import { ChartPanel } from "@/components/charts/ChartPanel";
 import { fmtDay, parseDay } from "@/components/charts/primitives";
+import { CompanyBadge } from "@/components/ui/CompanyBadge";
 import { compact, pct, signedPct, usd } from "@/lib/analytics/format";
 import { perMillion } from "@/lib/analytics/cost";
 import { groupSeries, rankGroups, smoothedRanks, type DayWindow } from "@/lib/analytics/series";
@@ -153,11 +154,7 @@ function ModelTable({ ds, w }: { ds: Dataset; w: DayWindow }) {
                   </td>
                   <td className="max-sm:hidden">
                     <span className="inline-flex items-center gap-1.5">
-                      <span
-                        aria-hidden
-                        className="inline-block size-2.5"
-                        style={{ backgroundColor: companyColor(g.companyId) }}
-                      />
+                      <CompanyBadge companyId={g.companyId} />
                       {g.company}
                     </span>
                   </td>
