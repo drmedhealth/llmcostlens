@@ -54,6 +54,20 @@ test.describe("3D explorer", () => {
     });
   }
 
+  test("galaxy labels every star, including the centre star at the origin", async ({ page }) => {
+    await page.goto("/terrain?mode=galaxy");
+    await ready(page, "terrain-3d");
+    const scene = page.getByTestId("terrain-3d");
+    const stars = Number(await scene.getAttribute("data-stars"));
+    expect(stars).toBeGreaterThan(1);
+    // Re-check after the scene has run a while: a label must not vanish once mounted.
+    for (const wait of [500, 2500]) {
+      await page.waitForTimeout(wait);
+      await expect(scene.getByTestId("star-label")).toHaveCount(stars);
+    }
+    await expect(scene.getByTestId("star-label").first()).toBeVisible();
+  });
+
   test("mode tabs update ?mode= and keep one canvas", async ({ page }) => {
     await page.goto("/terrain");
     await expect(page.getByTestId("terrain-3d")).toHaveAttribute("data-mode", "terrain");

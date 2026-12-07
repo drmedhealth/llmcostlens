@@ -117,6 +117,7 @@ export function LifecycleTimeline({
                 key={it.key}
                 tabIndex={0}
                 className="chart-mark"
+                role="img"
                 aria-label={`${it.label} (${r.lane.company}): launched ${it.launch}${it.peak ? `, peak ${it.peak}` : ""}${it.sunset ? `, retires ${it.sunset}` : ""}${it.retired ? `, retired ${it.retired}` : ""}. Status ${it.status}.`}
                 onPointerEnter={() => setActive({ item: it, y: cy })}
                 onFocus={() => setActive({ item: it, y: cy })}

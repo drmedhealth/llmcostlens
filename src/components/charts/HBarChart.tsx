@@ -52,6 +52,7 @@ export function HBarChart({
               key={d.key}
               tabIndex={0}
               className="chart-mark"
+              role="img"
               aria-label={`${d.label}: ${format(d.value)}${d.detail ? `, ${d.detail}` : ""}`}
               onPointerEnter={() => setActive(i)}
               onFocus={() => setActive(i)}

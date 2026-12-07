@@ -31,15 +31,27 @@ export function BumpChart({
 }) {
   const { ref, width } = useWidth<HTMLDivElement>();
   const [active, setActive] = useState<string | null>(null);
-  const height = maxRank * 26 + M.top + M.bottom;
+  // Only the ranks the series visit (best rank − 2 down to maxRank), with rows that shrink when
+  // there are many, so a chart with a low-ranked model does not grow to ~1,000 px.
+  let best = maxRank;
+  for (const s of series)
+    for (const r of s.ranks) if (r !== undefined && r >= 1 && r < best) best = r;
+  const top = Math.max(1, Math.min(best - 2, maxRank - 1));
+  const rows = maxRank - top + 1;
+  const rowH = rows <= 16 ? 26 : Math.max(11, Math.round(416 / rows));
+  const tickEvery = rows <= 16 ? 1 : 5;
+  const rankTicks = Array.from({ length: rows }, (_, i) => top + i).filter(
+    (r) => r === top || r === maxRank || r % tickEvery === 0,
+  );
+  const height = rows * rowH + M.top + M.bottom;
   const innerW = Math.max(60, width - M.left - M.right);
   const innerH = height - M.top - M.bottom;
   const x = scalePoint<number>()
     .domain(dates.map((_, i) => i))
     .range([0, innerW]);
-  const y = scaleLinear().domain([1, maxRank]).range([0, innerH]);
+  const y = scaleLinear().domain([top, maxRank]).range([0, innerH]);
   const gen = line<number | undefined>()
-    .defined((r) => r !== undefined && r <= maxRank)
+    .defined((r) => r !== undefined && r <= maxRank && r >= top)
     .x((_, i) => x(i) ?? 0)
     .y((r) => y(r ?? maxRank))
     .curve(curveBumpX);
@@ -51,7 +63,7 @@ export function BumpChart({
     <div ref={ref} className="relative w-full" onPointerLeave={() => setActive(null)}>
       <svg data-chart width={width} height={height} role="presentation" className="block">
         <g transform={`translate(${M.left},${M.top})`}>
-          {Array.from({ length: maxRank }, (_, i) => i + 1).map((r) => (
+          {rankTicks.map((r) => (
             <g key={r} transform={`translate(0,${y(r)})`}>
               <line className="chart-grid" x2={innerW} />
               <text className="chart-text" x={-8} dy="0.32em" textAnchor="end">
@@ -74,6 +86,7 @@ export function BumpChart({
                 key={s.key}
                 tabIndex={0}
                 className="chart-mark"
+                role="img"
                 aria-label={`${s.label}: rank ${lastRank ?? "outside top " + maxRank} on the last date`}
                 onPointerEnter={() => setActive(s.key)}
                 onFocus={() => setActive(s.key)}

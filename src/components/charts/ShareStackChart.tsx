@@ -217,7 +217,12 @@ export function ShareStackChart({
             fill="transparent"
             tabIndex={0}
             className="chart-mark"
+            role="slider"
             aria-label="Plot area. Use left and right arrow keys to read values by day."
+            aria-valuemin={z0}
+            aria-valuemax={z1}
+            aria-valuenow={cursorIdx ?? z1}
+            aria-valuetext={dates[cursorIdx ?? z1] ?? ""}
             onPointerMove={onPlotMove}
             onFocus={() => setCursor((c) => c ?? z1)}
             onBlur={() => setCursor(null)}
@@ -251,7 +256,12 @@ export function ShareStackChart({
             fill="transparent"
             tabIndex={0}
             className="chart-mark cursor-ew-resize"
-            aria-label={`Zoom brush, showing ${dates[z0] ?? ""} to ${dates[z1] ?? ""}. Drag to select a range. Arrow keys pan, Shift plus arrows resize, Escape resets.`}
+            role="slider"
+            aria-label="Zoom brush. Drag to select a range. Arrow keys pan, Shift plus arrows resize, Escape resets."
+            aria-valuemin={0}
+            aria-valuemax={Math.max(0, n - 1)}
+            aria-valuenow={z0}
+            aria-valuetext={`Showing ${dates[z0] ?? ""} to ${dates[z1] ?? ""}`}
             onPointerDown={onBrushDown}
             onPointerMove={onBrushMove}
             onPointerUp={onBrushUp}

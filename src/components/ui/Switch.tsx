@@ -37,7 +37,7 @@ export function Switch({
         onClick={() => onChange(!checked)}
         className={cn(
           "relative mt-0.5 inline-flex h-7 w-12 shrink-0 items-center rounded-xs border transition-colors",
-          checked ? "border-ink bg-accent" : "border-line/50 bg-surface-2",
+          checked ? "border-ink bg-accent" : "border-line bg-surface-2",
         )}
       >
         <span

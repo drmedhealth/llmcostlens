@@ -1,6 +1,6 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { Download, Image as ImageIcon, Table2, LineChart } from "lucide-react";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -94,11 +94,12 @@ export function ChartPanel({
   citations?: readonly string[];
 }) {
   const id = useId();
+  // Under reduced motion the panel is shown at once: no fade, so text is never mid-opacity.
+  const reduce = useReducedMotion();
   const [asTable, setAsTable] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
   const defaultCite = useCitation();
   const cites = citations && citations.length > 0 ? citations : [defaultCite];
-  const cite = cites.join(" ");
   const filename = slugifyFilename(title);
 
   const findSvg = (): SVGSVGElement | null =>
@@ -119,19 +120,16 @@ export function ChartPanel({
     const svg = findSvg();
     if (!svg) return toast.error("This chart has no vector view to export.");
     const { bg, ink } = colors();
-    downloadBlob(
-      new Blob([serializeSvg(svg, cite, bg, ink)], { type: "image/svg+xml" }),
-      `${filename}.svg`,
-    );
+    const out = serializeSvg(svg, cites, bg, ink);
+    downloadBlob(new Blob([out.svg], { type: "image/svg+xml" }), `${filename}.svg`);
   };
   const exportPng = async () => {
     const svg = findSvg();
     if (!svg) return toast.error("This chart has no vector view to export.");
     const { bg, ink } = colors();
     try {
-      const w = Number(svg.getAttribute("width")) || 800;
-      const h = (Number(svg.getAttribute("height")) || 400) + 28;
-      downloadBlob(await svgToPng(serializeSvg(svg, cite, bg, ink), w, h), `${filename}.png`);
+      const out = serializeSvg(svg, cites, bg, ink);
+      downloadBlob(await svgToPng(out.svg, out.width, out.height), `${filename}.png`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "PNG export failed.");
     }
@@ -142,7 +140,7 @@ export function ChartPanel({
       aria-labelledby={`${id}-title`}
       className={cn("panel flex min-w-0 flex-col p-4 sm:p-5", className)}
       data-testid={testId}
-      initial={{ opacity: 0, y: 12 }}
+      initial={reduce ? false : { opacity: 0, y: 12 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-40px" }}
       transition={{ duration: 0.5, ease: EASE }}

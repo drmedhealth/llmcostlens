@@ -1,4 +1,5 @@
 import { BRAND } from "@/lib/config/site";
+import { cn } from "@/lib/utils/cn";
 
 /**
  * The LLMCostLens mark: a lens reticle over three rising token bars, on an ink tile. Lime is a
@@ -18,12 +19,24 @@ export function LogoMark({ className = "size-8" }: { className?: string }) {
   );
 }
 
-export function Logo({ compact = false }: { compact?: boolean }) {
+export function Logo({
+  compact = false,
+  textClassName,
+}: {
+  compact?: boolean;
+  /** Extra classes for the wordmark (e.g. hide it on the narrowest screens). */
+  textClassName?: string;
+}) {
   return (
     <span className="inline-flex items-center gap-2.5">
       <LogoMark />
       {!compact && (
-        <span className="font-display text-[18px] font-semibold tracking-[-0.02em] text-ink">
+        <span
+          className={cn(
+            "font-display text-[18px] font-semibold tracking-[-0.02em] text-ink",
+            textClassName,
+          )}
+        >
           LLMCost<span className="text-accent-text">Lens</span>
           <span className="sr-only"> ({BRAND.tagline})</span>
         </span>

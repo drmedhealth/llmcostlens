@@ -139,6 +139,7 @@ export function DisclosureTimeline({
                   strokeWidth={cross || p.hollow ? 2 : 1.5}
                   tabIndex={0}
                   className="chart-mark"
+                  role="img"
                   aria-label={`${s.label}, ${p.date}: ${format(p.value)} tokens a day`}
                   onPointerEnter={() => setActive({ s, p })}
                   onFocus={() => setActive({ s, p })}
